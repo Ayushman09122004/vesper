@@ -45,7 +45,7 @@
   function getShard(k, cb) {
     if (MORE.got[k]) return cb(MORE.got[k]);
     if (MORE.wait[k]) return MORE.wait[k].push(cb); MORE.wait[k] = [cb];
-    fetch("catalog-more/d" + (k < 10 ? "0" : "") + k + ".json?d=" + new Date().toISOString().slice(0, 13)).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    fetch("catalog-more/d" + (k < 10 ? "0" : "") + k + ".json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (j) { MORE.got[k] = j.d || {}; }).catch(function () { MORE.got[k] = null; })
       .then(function () { var w = MORE.wait[k]; delete MORE.wait[k]; var d = MORE.got[k] || {}; if (!MORE.got[k]) delete MORE.got[k]; w.forEach(function (f) { f(d); }); });
   }

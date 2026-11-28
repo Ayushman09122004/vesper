@@ -16,7 +16,8 @@
   // ---- who is it? ("tom cr" → Tom Cruise · American actor; "a24" → A24 · entertainment company) ----
   var STUDIO = /\b(company|studio|studios|network|broadcaster|distributor|channel|streaming service|conglomerate|production house|film label|banner)\b/i;
   var PERSON = /\b(actor|actress|director|filmmaker|comedian|screenwriter|producer|presenter|singer|rapper|musician|model|entertainer|personality|stuntman|animator|cinematographer|idol|host|youtuber)\b/i;
-  var NOT = /filmography|list of|album|\bsong\b|single by|episode|motorway|\broad\b|character|novel|\bbook\b|award|portrait|video game|family name|given name|disambiguation/i;
+  // v55: songs/tracks ("vocal track by Metallica; 1983 studio recording") and films/series themselves ("2014 film…") are never a person or studio
+  var NOT = /filmography|list of|album|\bsong\b|single by|\btracks?\b|recording|soundtrack|composition|episode|season of|motorway|\broad\b|character|novel|\bbook\b|award|portrait|video game|family name|given name|disambiguation|^\d{4}\b/i;
   var FIND = {};
   function find(q, cb) {
     var k = (q || "").toLowerCase().trim(); if (k.length < 2) return cb([]);

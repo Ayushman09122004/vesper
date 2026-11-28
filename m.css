@@ -708,7 +708,7 @@ html.desk .hero.wideh .svc{left:20px;top:20px;width:32px;height:32px;}
 /* rows: cards lift on hover and show their title; arrows slide a row */
 html.desk .row{position:relative;}
 html.desk .rail{padding-top:14px;padding-bottom:24px;margin-top:-14px;margin-bottom:-14px;scroll-snap-type:none;}
-html.desk .pc{transition:transform .28s var(--e),box-shadow .28s;will-change:transform;}
+html.desk .pc{transition:transform .28s var(--e),box-shadow .28s;}
 html.desk .pc:hover{transform:scale(1.08);z-index:3;box-shadow:0 16px 36px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.85);}
 html.desk .pc:hover .nt{opacity:1!important;z-index:2;font-size:13px;}
 .rarr{display:none;}
@@ -899,3 +899,9 @@ html.desk .cwc:hover .cwa{transform:translateY(-4px);box-shadow:0 16px 34px rgba
 /* v53 — Smart / Exact search switch */
 .xseg button{white-space:nowrap;}
 .xseg button.on{background:#fff;color:#000;}
+
+/* v55 laptop speed (html.desk only — the iPhone look is unchanged):
+   no GPU layer kept on every poster (hundreds of them in endless rows), only on the one under the pointer;
+   the top bar uses a solid tint instead of a live blur of the whole page while scrolling */
+html.desk .pc:hover{will-change:transform;}
+html.desk #top.solid{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,10,16,.94);}

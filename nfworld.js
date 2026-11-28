@@ -14,7 +14,7 @@
 
   function load(cb) {
     if (DATA) return cb(true); waiting.push(cb); if (busy) return; busy = true;
-    fetch("netflix-world.json?d=" + new Date().toISOString().slice(0, 10)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+    fetch("netflix-world.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       DATA = d; BYID = {}; LIST = d.t.map(function (x) { var e = { id: x[0], title: x[1], year: x[2], type: x[3], po: x[4], m: parseInt(x[5], 36), k: S.norm(x[1]) }; BYID[e.id] = e; return e; });
       busy = false; failed = false; var w = waiting; waiting = []; w.forEach(function (f) { f(true); });
     }).catch(function () { busy = false; failed = true; var w = waiting; waiting = []; w.forEach(function (f) { f(false); }); });

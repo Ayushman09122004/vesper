@@ -759,6 +759,40 @@
       });
     }
 
+    // v55: a film or series Vesper knows is called exactly this — then the words mean that title, not a person/studio guess
+    function titleNamed(name) {
+      var nn = S.norm(name || ""); if (nn.length < 2) return false;
+      for (var id in S.T) { var x = S.T[id]; if (x && (S.norm(x.title || "") === nn || (x.otitle && S.norm(x.otitle) === nn))) return true; }
+      return false;
+    }
+    // v55: what you typed is the name of a title on your apps → that title is the top result, whatever else the words could mean
+    // ("dark" = the series Dark first, dark films after); exact names lead "Also matching", then names that start with it
+    function exactFirst(R, q, ty) {
+      var nq = S.norm(q || ""); if (nq.length < 2 || !R) return;
+      var hid = S.hiddenSet(), ex = [];
+      for (var id in S.T) { var x = S.T[id];
+        if (!x || hid[x.id] || !(x.avail || []).length || (ty && x.type !== ty)) continue;
+        if (S.norm(x.title || "") === nq || (x.otitle && S.norm(x.otitle) === nq)) ex.push(x); }
+      function rank(x) { var k = S.norm(x.title || ""); return k === nq ? 0 : k.indexOf(nq) === 0 ? 1 : 2; }
+      function tidy(list) { return (list || []).map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { return rank(a.x) - rank(b.x) || a.i - b.i; }).map(function (o) { return o.x; }); }
+      if (R.sections) {
+        if (ex.length) { var inSec = {}; ex.forEach(function (x) { inSec[x.id] = 1; });
+          R.sections = [{ title: "Titles named “" + (ex[0].title) + "”", items: ex }].concat(R.sections.map(function (s) { return Object.assign({}, s, { items: s.items.filter(function (x) { return !inSec[x.id]; }) }); }).filter(function (s) { return s.items.length; })); }
+        return;
+      }
+      ex.sort(function (a, b) { return (b.votes || 0) - (a.votes || 0); });
+      var best = ex[0];
+      if (best && !(R.top && rank(R.top) === 0)) {
+        if (R.top) R.titles = [R.top].concat(R.titles || []);
+        R.top = best;
+        if (!R.similar || !R.similar.length) R.similar = S.similar(best, 20).filter(function (x) { return (x.avail || []).length; });
+      }
+      var topId = R.top && R.top.id;
+      R.titles = tidy((R.titles || []).filter(function (x) { return x && x.id !== topId; }));
+      ex.forEach(function (x) { if (x.id !== topId && R.titles.indexOf(x) < 0) R.titles.unshift(x); });
+      R.titles = tidy(R.titles);
+      if (R.vibe) R.vibe = R.vibe.filter(function (x) { return x && x.id !== topId; });
+    }
     function run() {
       var q = inp.value.trim(); arg = q; box.classList.toggle("has", !!q); body.textContent = ""; chips.textContent = "";
       var my = ++stok; clearTimeout(whoT); if (window.VSB && VSB.cancel) VSB.cancel();
@@ -814,6 +848,7 @@
         var ti = bn.titles.filter(function (x) { var k = S.norm(x.title); return k === nq || k.indexOf(nq) === 0; })[0]; if (ti) { R.top = ti; R.titles = bn.titles.filter(function (x) { return x !== ti; }); R.similar = S.similar(ti, 20).filter(function (x) { return (x.avail || []).length; }); } }
       else R = smartSearch(useQ);
       R = onlyType(R, ty);
+      exactFirst(R, useQ, ty);
       S.prefetchFull([R.top].concat(R.titles || []));
       var P = parseQuery(useQ); P.type = ty;
       if (window.VNW && (MODE === "all" || MODE === "title")) VNW.searchInto(body, useQ, R);
@@ -825,7 +860,7 @@
           if (!VSB.browse(P, function (items, done) { if (my === stok) lb.set(items, done); })) lb.el().remove(); }
       }
       // "Anything" mode: a name that's a person or a studio gets their filmography on top
-      if (MODE === "all" && !R.mood && !(R.top && S.norm(R.top.title) === S.norm(P0.rest.join(" "))) && P0.rest.length && !(P.structured && !P0.rest.length)) {
+      if (MODE === "all" && !R.mood && !(R.top && S.norm(R.top.title) === S.norm(P0.rest.join(" "))) && !(!PICK && titleNamed(P0.rest.join(" "))) && P0.rest.length && !(P.structured && !P0.rest.length)) {
         var nm = P0.rest.join(" ");
         if (nm.length >= 3) whoT = setTimeout(function () { resolve(nm, null, function (hit) { if (my !== stok || !hit) return;
           if (S.norm(hit.name) !== S.norm(nm) && !(PICK && PICK.id === hit.id)) { var cp2 = findPerson(nm); if (!cp2 || S.norm(cp2.n) !== S.norm(hit.name)) return; }
@@ -839,11 +874,12 @@
         R.sections.forEach(function (sx) {
           body.appendChild(h("div", "sec-h", esc(sx.title) + (sx.sub ? ' <small class="secsub">' + esc(sx.sub) + "</small>" : "")));
           body.appendChild(sx.years ? yearsGrid(sx.items) : gridOf(sx.items));
+          if (sx === R.sections[0] && /^Titles named/.test(sx.title)) { var oe0 = h("div", "ownend"); body.appendChild(oe0); [].slice.call(body.querySelectorAll(".sbres")).forEach(function (x) { body.insertBefore(x, oe0); }); }
         });
         return;
       }
       chips.innerHTML = chipsHTML(R.chips);
-      if (!R.top && !R.titles.length && !R.vibe.length) { body.appendChild(h("div", "empty", MODE === "title" ? "<b>No title with that name on your apps</b>Check ShowBox and the free servers above, or switch to ✨ Smart." : "<b>No matches" + (ty ? " in " + (ty === "MOVIE" ? "movies" : "shows") : "") + "</b>Try a different spelling, an actor, a vibe like “rainy” or an era like “2010s”.")); return; }
+      if (!R.top && !R.titles.length && !R.vibe.length) { body.appendChild(h("div", "empty", MODE === "title" ? "<b>No title with that name on your apps</b>Check ShowBox and the free servers above, or switch to ✨ Smart." : "<b>No matches on your apps" + (ty ? " in " + (ty === "MOVIE" ? "movies" : "shows") : "") + "</b>Try a different spelling, an actor, a vibe like “rainy” or an era like “2010s”.")); return; }
       if (R.top) {
         var tp = h("div", "toprez"); tp.dataset.id = R.top.id; var ta = S.pickApp(R.top);
         tp.innerHTML = '<div class="art"><img src="' + S.bd(R.top, "s1440") + '"><div class="g"></div>' + (ta ? '<img class="lg" src="' + LOGO[ta] + '">' : "") + '</div><div class="tx"><small>Top result</small><b>' + esc(R.top.title) +
@@ -1803,8 +1839,37 @@
 
   // ---------- start ----------
   $("view").addEventListener("scroll", onScroll, { passive: true });
-  function fetchCatalog() { return fetch("catalog.json?d=" + new Date().toISOString().slice(0, 13)).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
-  function loadTrailers() { return fetch("trailers.json?d=" + new Date().toISOString().slice(0, 10)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { TR = j || {}; }).catch(function () {}); }
+  // v55 speed: the last catalog is kept on the device (Cache API) so Vesper opens at once; the newest one is checked
+  // in the background (an unchanged file costs one tiny "not modified" reply) and is used from the next opening.
+  var DATA = "vesper-data";
+  function dataGet(name) {
+    try { if (!window.caches) return Promise.resolve(null);
+      return caches.open(DATA).then(function (c) { return c.match(name); }).then(function (r) { return r ? r.json() : null; }).catch(function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  function dataPut(name, r) { try { if (window.caches) caches.open(DATA).then(function (c) { return c.put(name, r); }).catch(function () {}); } catch (e) {} }
+  function netJSON(name) {
+    return fetch(name, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; dataPut(name, r.clone()); return r.json(); });
+  }
+  function catAge(cat) { var g = cat && Date.parse(cat.generated); return g ? Date.now() - g : Infinity; }
+  function fetchCatalog() {
+    return dataGet("catalog.json").then(function (saved) {
+      if (!saved || !saved.titles || !saved.titles.length) return netJSON("catalog.json");
+      // saved copy older than ~30 h: try the network first, fall back to the saved one if it's slow or offline
+      if (catAge(saved) > 30 * 3600e3) return Promise.race([netJSON("catalog.json"), new Promise(function (_, no) { setTimeout(no, 4000); })]).catch(function () { return saved; });
+      setTimeout(function () { netJSON("catalog.json").catch(function () {}); }, 5000);
+      return saved;
+    });
+  }
+  var trP = null;
+  function loadTrailers() {
+    if (!trP) trP = dataGet("trailers.json").then(function (saved) {
+      if (saved) { TR = saved; setTimeout(function () { netJSON("trailers.json").then(function (j) { TR = j || TR; }).catch(function () {}); }, 6000); return; }
+      return netJSON("trailers.json").then(function (j) { TR = j || {}; });
+    }).catch(function () {});
+    return trP;
+  }
+  loadTrailers();
   window.vesperRefresh = function () { S.state = window.vesperState; if (!$("detail").classList.contains("on") && !$("sheet").classList.contains("on")) rerender(); };
   if (window.VesperSync) window.VesperSync.onChange(function () { if (tab === "mylist" && !$("sheet").classList.contains("on")) rerender(); });
   function start(cat) {
@@ -1824,7 +1889,7 @@
   function loadMore(cat) {
     if (!cat || !cat.more) return;
     setTimeout(function () {
-      fetch((cat.more.file || "catalog-more.json") + "?d=" + new Date().toISOString().slice(0, 13)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (m) {
+      fetch(cat.more.file || "catalog-more.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (m) {
         var n = S.addMore(m); TOPSET = null;
         if (window.VSB && VSB.reindex) VSB.reindex();
         if (n && tab === "search" && !$("detail").classList.contains("on")) show(tab, sec, arg);   // a search on screen now sees them

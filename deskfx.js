@@ -21,6 +21,12 @@
       '<button class="hb' + (liked ? " on" : "") + '" data-like="' + t.id + '" title="I like this">' + g.heart + "</button><i></i>" +
       '<button class="hb" data-hmore="' + t.id + '" title="More info">' + g.down + "</button>";
   }
+  // s640/s1440 are sizes JustWatch keeps ready (~50 ms); s780 was made on request every time (~400 ms+, seconds when busy)
+  var HSZ = (window.devicePixelRatio || 1) >= 1.9 ? "s1440" : "s640";   // the card is ≤380 px wide: s640 is sharp up to ~1.7×
+  function artOf(t) { return t.sb ? t.poster : (S.bd(t, HSZ) || S.po(t, "s592")); }
+  // v55: the card's picture starts downloading the moment the pointer reaches a poster, so it's ready when the card opens
+  var warmed = {};
+  function warm(pc) { var t = S.T[pc.dataset.id], u = t && artOf(t); if (!u || warmed[u]) return; warmed[u] = 1; var im = new Image(); im.decoding = "async"; im.src = u; }
   function show(pc) {
     var t = S.T[pc.dataset.id]; if (!t || !pc.isConnected) return;
     hide(true); cur = pc;
@@ -28,7 +34,7 @@
     var left = Math.max(14, Math.min(innerWidth - W - 14, r.left + r.width / 2 - W / 2)), top = r.top + r.height / 2 - artH / 2 - 30;
     var c = document.createElement("div"); c.className = "hov"; c.dataset.id = t.id;
     c.style.cssText = "left:" + left + "px;top:" + Math.max(64, top) + "px;width:" + W + "px;--gh:" + (S.glowHue ? S.glowHue(t) : 260);
-    var img = t.sb ? t.poster : (S.bd(t, "s780") || S.po(t, "s592")), tags = (S.vibes(t) || []).slice(0, 3), soon = !S.pickApp(t) && !t.site;
+    var img = artOf(t), tags = (S.vibes(t) || []).slice(0, 3), soon = !S.pickApp(t) && !t.site;
     c.innerHTML = '<div class="hart" data-hopen><img src="' + img + '" onerror="this.style.opacity=0"><div class="hsh"></div><div class="hnm">' + esc(t.title) + "</div>" +
       (window.VUI.trailer(t) ? '<button class="hmute" data-hmute title="Sound">' + (muted ? G().muted : G().sound) + "</button>" : "") + "</div>" +
       '<div class="hin"><div class="hbt">' + btns(t) + "</div>" +
@@ -63,7 +69,8 @@
       clearTimeout(hideT);
       if (pc === cur && card) return;
       clearTimeout(showT); if (card) hide();
-      want = pc; showT = setTimeout(function () { if (want === pc && pc.isConnected) show(pc); }, card ? 180 : 480);
+      warm(pc);
+      want = pc; showT = setTimeout(function () { if (want === pc && pc.isConnected) show(pc); }, card ? 120 : 300);
       return;
     }
     clearTimeout(showT); want = null;
