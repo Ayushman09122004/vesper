@@ -1,0 +1,30 @@
+# Worldwide new & popular (TMDB) for Vesper's worldwide rows: trending around the world, big in America, Korea,
+# Japan and Britain, new films and series, in cinemas, coming soon. One machine, about a minute; no relay needed
+# (TMDB has a real API). Needs the repo secret TMDB_KEY (a TMDB v3 API key).
+name: Worldwide titles
+on:
+  schedule:
+    - cron: "15 1 * * *"     # 06:45 India
+    - cron: "15 13 * * *"    # 18:45 India
+  push:
+    branches: [main]
+    paths: [tools/build-worldwide.mjs, .github/workflows/worldwide.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: worldwide
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build
+        env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
+        run: mkdir -p .new && node tools/build-worldwide.mjs .new/worldwide.json
+      - name: Publish
+        run: bash tools/deploy-site.sh .new
