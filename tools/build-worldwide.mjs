@@ -35,6 +35,13 @@ async function pool(items, n, fn) {
   return out;
 }
 
+// official YouTube trailers first (then teasers), English/Korean first, newest first; up to 3 keys
+function trailers(d) {
+  const v = ((d && d.videos && d.videos.results) || []).filter((x) => x.site === "YouTube" && /^(Trailer|Teaser)$/.test(x.type) && /^[\w-]{11}$/.test(x.key));
+  v.sort((a, b) => (b.type === "Trailer") - (a.type === "Trailer") || (b.official === true) - (a.official === true) ||
+    (/^(en|ko)$/.test(b.iso_639_1)) - (/^(en|ko)$/.test(a.iso_639_1)) || String(b.published_at || "").localeCompare(String(a.published_at || "")));
+  return [...new Set(v.map((x) => x.key))].slice(0, 3);
+}
 const day = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
 const TODAY = day(0);
 
@@ -95,7 +102,7 @@ lists.soon.sort((a, b) => (dates[a] || "9").localeCompare(dates[b] || "9"));
 const used = new Set(Object.values(lists).flat());
 const titles = (await pool([...used], 8, async (id) => {
   const w = want.get(id), m = w.kind === "movie";
-  const d = await tmdb((m ? "/movie/" : "/tv/") + w.id, { append_to_response: "external_ids,credits" });
+  const d = await tmdb((m ? "/movie/" : "/tv/") + w.id, { append_to_response: "external_ids,credits,videos", include_video_language: "en,ko,null" });
   if (!d) return null;
   const gm = m ? GEN_M : GEN_S, date = (m ? d.release_date : d.first_air_date) || "";
   const t = {
@@ -112,6 +119,7 @@ const titles = (await pool([...used], 8, async (id) => {
       : (d.created_by || []).slice(0, 2).map((c) => c.name),
     avail: [],
   };
+  const tr = trailers(d); if (tr.length) t.trl = tr;
   const orig = m ? d.original_title : d.original_name;
   if (orig && orig !== t.title) t.otitle = orig;
   const rt = m ? d.runtime : (d.episode_run_time || [])[0];
