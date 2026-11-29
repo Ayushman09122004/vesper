@@ -26,5 +26,13 @@ jobs:
       - name: Build
         env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
         run: mkdir -p .new && node tools/build-worldwide.mjs .new/worldwide.json
+      - name: Other names for search (incremental; keeps what's already known)
+        env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
+        continue-on-error: true
+        run: |
+          git fetch -q origin gh-pages 2>/dev/null || true
+          for f in catalog.json aliases.json; do git cat-file -e FETCH_HEAD:$f 2>/dev/null && git archive FETCH_HEAD $f | tar -x -C .new --transform "s|^|old-|"; done; true
+          node tools/build-aliases.mjs .new/old-catalog.json .new/worldwide.json .new/old-aliases.json .new/aliases.json
+          rm -f .new/old-*
       - name: Publish
         run: bash tools/deploy-site.sh .new
