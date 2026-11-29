@@ -1,4 +1,4 @@
-# Worldwide new & popular (TMDB) for Vesper's worldwide rows: trending around the world, big in America, Korea,
+# Worldwide new & popular and the Korean section (TMDB) for Vesper: worldwide rows = trending around the world, big in America, Korea,
 # Japan and Britain, new films and series, in cinemas, coming soon. One machine, about a minute; no relay needed
 # (TMDB has a real API). Needs the repo secret TMDB_KEY (a TMDB v3 API key).
 name: Worldwide titles
@@ -8,7 +8,7 @@ on:
     - cron: "15 13 * * *"    # 18:45 India
   push:
     branches: [main]
-    paths: [tools/build-worldwide.mjs, .github/workflows/worldwide.yml]
+    paths: [tools/build-worldwide.mjs, tools/build-korean.mjs, .github/workflows/worldwide.yml]
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +26,10 @@ jobs:
       - name: Build
         env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
         run: mkdir -p .new && node tools/build-worldwide.mjs .new/worldwide.json
+      - name: Korean films and K-dramas (airing status, new episodes, next episode dates)
+        env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
+        continue-on-error: true
+        run: node tools/build-korean.mjs .new/korean.json
       - name: Other names for search (incremental; keeps what's already known)
         env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
         continue-on-error: true
