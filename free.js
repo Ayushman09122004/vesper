@@ -202,14 +202,45 @@
   // ---------- KissKH: index built daily by the site's bot (kisskh/index.json + kisskh/eNN.json episode shards) ----------
   var ASIA = { KR: 1, JP: 1, CN: 1, TW: 1, HK: 1, TH: 1, PH: 1, VN: 1, ID: 1, MY: 1, SG: 1 };
   function asia(t) { return (t.countries || []).some(function (c) { return ASIA[c]; }); }
-  var KK = null, KKP = null, KKS = {};
+  var KK = null, KKP = null, KKS = {}, KKF = {}, KKV = {}, KKK = {};
   function kkBase(s) { return norm(String(s || "").replace(/\s*\((19|20)\d\d\)\s*$/, "")); }
+  function kkYear(s) { var m = String(s || "").match(/\(((19|20)\d\d)\)\s*$/); return m ? +m[1] : 0; }
+  function kkSkel(s) { return s.replace(/ /g, "").replace(/ph/g, "f").replace(/(.)\1+/g, "$1"); }
+  // KissKH names its entries loosely ("Twenty Five Twenty One - 2521", "Alice in Borderland 1", "Study Group Season 1",
+  // "Ao no Hako - Blue Box"): each entry is filed under its full name (KKF), the name before " - " / " (" and without a
+  // trailing "season 1" / "1" (KKV), and a spelling-proof form of those (KKK)
+  function kkKeys(title) {
+    var raw = String(title || "").replace(/\s*\((19|20)\d\d\)\s*$/, ""), out = [norm(raw)], cut = norm(raw.split(/\s+[-–|]\s+|\s*\(/)[0]);
+    if (out.indexOf(cut) < 0) out.push(cut);
+    out.slice().forEach(function (k) { var k1 = k.replace(/ (season )?1$/, ""); if (out.indexOf(k1) < 0) out.push(k1); });
+    return out.filter(Boolean);
+  }
+  function kkPut(m, k, r) { (m[k] = m[k] || []).push(r); }
   function kkIndex() {
     if (KKP) return KKP;
     KKP = fetch("kisskh/index.json?d=" + new Date().toISOString().slice(0, 10)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
-      KK = j.t.map(function (r) { return { id: r[0], title: r[1], k: kkBase(r[1]), y: r[2], ty: r[3], cc: r[4], n: r[5] }; }); return KK;
+      KKF = {}; KKV = {}; KKK = {};
+      KK = j.t.map(function (r) { var o = { id: r[0], title: r[1], k: kkBase(r[1]), y: r[2] || kkYear(r[1]), ty: r[3], cc: r[4], n: r[5] }, ks = kkKeys(r[1]);
+        kkPut(KKF, ks[0], o); ks.slice(1).forEach(function (k) { kkPut(KKV, k, o); }); ks.forEach(function (k) { kkPut(KKK, kkSkel(k), o); }); return o; });
+      return KK;
     }).catch(function () { KKP = null; return []; });
     return KKP;
+  }
+  var KKSEQ = /(\bseason [2-9]|\b[2-9](nd|rd|th) season|\bs[2-9]\b|\bpart [2-9]\b|\b(ii|iii)\b)/;
+  // the KissKH entry for a title: by any of its names (title, original title, other names Vesper knows), right type,
+  // year ±1 when both are known, not a later season; ties go to the same year, then the same country, then more episodes
+  function kkPick(t, season) {
+    var show = t.type === "SHOW", names = [t.title, t.otitle].concat(S.names ? S.names(t) : []).map(kkBase).filter(function (k, i, a) { return k && a.indexOf(k) === i; }),
+      cc = t.countries || [], later = show && season > 1, seqOk = KKSEQ.test(kkBase(t.title));
+    if (later) { var ord = ["", "", "2nd", "3rd"][season] || season + "th", sk = [];
+      names.forEach(function (n) { sk.push(n + " season " + season, n + " " + season, n + " s" + season, n + " " + ord + " season", n + " part " + season); }); names = sk; }
+    function ok(r) { return (show ? r.ty === "S" || r.ty === "A" : r.ty === "M" || r.ty === "H") && (later || !r.y || !t.year || Math.abs(r.y - t.year) <= 1) && (later || seqOk || !KKSEQ.test(r.k)); }
+    function yr(r) { return r.y && t.year && Math.abs(r.y - t.year) <= 1 ? 1 : 0; }
+    function best(c) { return c.sort(function (a, b) { return (yr(b) - yr(a)) || ((b.cc && cc.indexOf(b.cc) >= 0) - (a.cc && cc.indexOf(a.cc) >= 0)) || (b.n - a.n); })[0]; }
+    var maps = [KKF, KKV], i, j, c;
+    for (i = 0; i < maps.length; i++) for (j = 0; j < names.length; j++) { c = (maps[i][names[j]] || []).filter(ok); if (c.length) return best(c); }
+    for (j = 0; j < names.length; j++) { if (names[j].length < 6) continue; c = (KKK[kkSkel(names[j])] || []).filter(ok); if (c.length) return best(c); }
+    return null;
   }
   function kkShard(id) { var n = id % 64, k = (n < 10 ? "0" : "") + n;
     if (!KKS[k]) KKS[k] = fetch("kisskh/e" + k + ".json").then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { delete KKS[k]; return {}; });
@@ -218,9 +249,7 @@
     var show = t.type === "SHOW";
     if (t.kk && (!show || !season || season === 1)) return kkShard(t.kk).then(function (x) { return x ? { id: t.kk, e: x.e, th: x.th } : null; });
     return kkIndex().then(function (L) {
-      var base = kkBase(t.title), keys = show && season > 1 ? [base + " season " + season, base + " " + season, base + " s" + season] : [base];
-      var hit = L.filter(function (r) { return keys.indexOf(r.k) >= 0 && (show ? r.ty === "S" || r.ty === "A" : r.ty === "M" || r.ty === "H") &&
-        (!r.y || !t.year || (show && season > 1) || Math.abs(r.y - t.year) <= 1); })[0];
+      var hit = L.length ? kkPick(t, season) : null;
       return hit ? kkShard(hit.id).then(function (x) { return x ? { id: hit.id, e: x.e, th: x.th, cc: hit.cc } : null; }) : null;
     }).catch(function () { return null; });
   }
