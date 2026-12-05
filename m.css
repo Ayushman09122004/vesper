@@ -906,3 +906,4 @@ html.desk .cwc:hover .cwa{transform:translateY(-4px);box-shadow:0 16px 34px rgba
 html.desk .pc:hover{will-change:transform;}
 html.desk #top.solid{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,10,16,.94);}
 a.sbhint{display:block;text-decoration:none;font-weight:600;}
+a.sbhint.sbhow{background:none;padding:0 2px;color:#c9b8a6;font-weight:500;font-size:13px;}

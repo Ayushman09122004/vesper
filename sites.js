@@ -155,7 +155,8 @@
         if (down) { var sm = cur.querySelector && cur.querySelector("small"); if (sm) sm.textContent = "ShowBox isn’t answering web pages right now";
           var ph = cur.querySelector && cur.querySelector(".sbph"), a = document.createElement("a"); a.className = "sbhint"; a.target = "_blank"; a.rel = "noopener";
           a.href = SITE.search.replace("{q}", encodeURIComponent(q)); a.textContent = "Search “" + q + "” on ShowBox ↗";
-          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); return; }
+          var hw = document.createElement("a"); hw.className = "sbhint sbhow"; hw.href = "showbox.html"; hw.textContent = "Pass the check there, then tap \u201cSend to Vesper\u201d to bring the results here \u2014 set it up (once)";
+          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); a.after(hw); return; }
         SSR[qn] = (list || []).map(slim); SQC[qn] = SSR[qn]; var ks = Object.keys(SQC); if (ks.length > 120) delete SQC[ks[0]]; sv("sq", SQC); paint(); next(); });
       else next();
       function next() {   // the top few Vesper matches ShowBox's own list didn't include: check them all at once
@@ -173,7 +174,7 @@
     if (t.sb && !t.desc && descEl) SR.read(t.site.url, "detail", function (err, d) { if (d) { t.desc = d.desc || ""; if (descEl.isConnected) descEl.textContent = t.desc; } });
     if (t.shareKey || t.keyNone) { if (cb) cb(); return; }
     if (cb) (t.keyWait = t.keyWait || []).push(cb);
-    if (!t.keyBusy) { t.keyBusy = 1; SR.findShare(t.site.url, function (key) { t.keyBusy = 0; t.shareKey = key || ""; t.keyNone = !key; var w = t.keyWait || []; t.keyWait = null; w.forEach(function (f) { f(); }); }); }
+    if (!t.keyBusy) { t.keyBusy = 1; SR.findShare(t.site.url, function (key, why) { t.keyBusy = 0; t.shareKey = key || ""; if (!key && /open the page/i.test(why || "")) DOWN = Date.now(); else t.keyNone = !key; var w = t.keyWait || []; t.keyWait = null; w.forEach(function (f) { f(); }); }); }
   }
   // one click: the tab opens during your click (browsers only allow that), then goes to FebBox the moment the link is ready
   function play(t, toast) {
@@ -181,11 +182,13 @@
     var url = function () { return "https://www.febbox.com/share/" + t.shareKey; };
     if (t.shareKey) { window.open(url(), "_blank"); return; }
     if (t.keyNone) { toast("ShowBox has no FebBox copy of this right now"); return; }
+    if (down()) { window.open(t.site.url, "_blank"); toast("Opened on ShowBox \u2014 pass its check, then tap Send to Vesper (or ShowBox\u2019s FebBox button)"); return; }
     var w = null; try { w = window.open("", "_blank"); } catch (e) {}
     if (w) { try { w.document.write('<title>Opening FebBox…</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0b10;color:#e9e4dc;font:600 20px -apple-system,sans-serif">Opening FebBox…</body>'); } catch (e) {} }
     else toast("Getting the FebBox link…");
     prep(t, null, function () {
       if (t.shareKey) { if (w && !w.closed) w.location.href = url(); else window.open(url(), "_blank"); }
+      else if (down()) { if (w && !w.closed) w.location.href = t.site.url; else window.open(t.site.url, "_blank"); toast("Opened on ShowBox \u2014 pass its check, then tap Send to Vesper (or ShowBox\u2019s FebBox button)"); }
       else { if (w && !w.closed) w.close(); toast("ShowBox has no FebBox copy of this right now"); }
     });
   }
@@ -271,6 +274,15 @@
       ((C.home && C.home.rows) || []).concat((C.more && C.more.lists) || []).forEach(function (r) { r.items.forEach(function (c) { if (!seen[c.url]) { seen[c.url] = 1; out.push(c); } }); }); return out; },
     label: function (t) { return t && t.site ? '<span class="sbl">ShowBox</span>' : ""; } };
   if (S.SECTIONS) wrapSections();   // before the first screen is drawn
-  function start() { if (!S.ALL || !S.SECTIONS) return setTimeout(start, 300); wrapSections(); boot(); }
+  // ---- "Send to Vesper" (showbox.html): titles from a ShowBox page you opened and passed the check on yourself ----
+  function receive() { var m = /[#&]sb=([^&]*)/.exec(location.hash || ""); if (!m) return; var d = null;
+    try { d = JSON.parse(decodeURIComponent(m[1])); } catch (e) {}
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    if (!d || !d.items || !d.items.length) return; var items = d.items.filter(function (c) { return c && c.url && c.title; }).map(slim); if (!items.length) return;
+    DOWN = Date.now(); if (!ON) { ON = true; sv("on", true); }
+    if (d.q) { var qn = norm(d.q); SQC[qn] = items; SSR[qn] = items; sv("sq", SQC); setTimeout(function () { if (window.VUI) VUI.go("search", null, d.q); }, 400); }
+    else { C.home = { at: Date.now(), rows: [{ title: "On ShowBox", items: items }], nav: (C.home && C.home.nav) || [] }; saveLater(); }
+  }
+  function start() { if (!S.ALL || !S.SECTIONS) return setTimeout(start, 300); try { receive(); } catch (e) {} wrapSections(); boot(); }
   start();
 })();
