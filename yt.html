@@ -12,7 +12,7 @@
   window.onYouTubeIframeAPIReady=function(){
     P=new YT.Player("p",{width:"100%",height:"100%",videoId:id,
       playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,start:start,mute:muted?1:0,cc_load_policy:0},
-      events:{onReady:function(e){if(muted)e.target.mute();e.target.playVideo();post({ev:"ready",d:e.target.getDuration()});},
+      events:{onReady:function(e){if(muted)e.target.mute();e.target.playVideo();var vd={};try{vd=e.target.getVideoData()||{};}catch(x){}post({ev:"ready",d:e.target.getDuration(),title:vd.title||""});},
         onStateChange:function(e){post({ev:"state",s:e.data,t:P.getCurrentTime(),d:P.getDuration()});if(e.data===1)listCaptions();},
         onApiChange:function(){tracks();},
         onError:function(e){post({ev:"error",code:e.data});}}});};
