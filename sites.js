@@ -6,7 +6,8 @@
   function ld(k, d) { try { var v = JSON.parse(LS.getItem("vesper.sb." + k)); return v == null ? d : v; } catch (e) { return d; } }
   function sv(k, v) { try { LS.setItem("vesper.sb." + k, JSON.stringify(v)); } catch (e) {} }
   var SITE = { name: "ShowBox", url: "https://www.showbox.media/", search: "https://www.showbox.media/search?keyword={q}" };
-  var C = ld("cache", {}), HAS = ld("has", {}), ON = !!ld("on", false), IDX = null, saveT = null;
+  var C = ld("cache", {}), HAS = ld("has", {}), HAS0 = ld("has0", 0), ON = !!ld("on", false), IDX = null, saveT = null;
+  if (!HAS0) { Object.keys(HAS).forEach(function (k) { if (HAS[k] === 0) delete HAS[k]; }); sv("has", HAS); sv("has0", 1); }
   function saveLater() { clearTimeout(saveT); saveT = setTimeout(function () { sv("cache", C); sv("has", HAS); }, 1500); }
   function norm(s) { return S.norm(s || ""); }
   function slim(c) { return { url: c.url, title: c.title, img: c.img, meta: c.meta || "" }; }
@@ -101,8 +102,8 @@
   // ---- Search: the switch, and an "On ShowBox" row on top of Vesper's own smart results ----
   var tok = 0, SSR = {};
   function check(t, cb) { var k = norm(t.title) + "|" + (t.year || ""); var h = HAS[k];
-    if (h) { if (!t.site) t.site = { url: h }; return cb(true); } if (h === 0) return cb(false);
-    SR.search(SITE, t.title, function (err, list) { var hit = (list || []).filter(function (c) { var y = yearOf(c); return norm(c.title) === norm(t.title) && (!t.year || !y || Math.abs(y - t.year) <= 1); })[0];
+    if (h) { if (!t.site) t.site = { url: h }; return cb(true); } if (h === 0 || down()) return cb(false);
+    SR.search(SITE, t.title, function (err, list) { if (!(list || []).length) return cb(false); var hit = (list || []).filter(function (c) { var y = yearOf(c); return norm(c.title) === norm(t.title) && (!t.year || !y || Math.abs(y - t.year) <= 1); })[0];
       HAS[k] = hit ? hit.url : 0; if (hit && !t.site) { t.site = { url: hit.url }; S.T["st:" + hit.url] = t; } saveLater(); cb(!!hit); }); }
   // ShowBox's own results show as soon as its search answers; Vesper's matches it already lists need no extra lookup;
   // only the top few others are checked (all at once), and labels/rows grow as answers arrive. Results are remembered.
@@ -118,8 +119,10 @@
   // ShowBox's search doesn't forgive typos: when it finds little, also search its most distinctive word and keep the close titles
   // (when ShowBox answers nothing, one look at its search page tells "nothing found" apart from "ShowBox didn't answer" —
   //  e.g. its "verify you're human" check, which web pages can't pass; then nothing is remembered and a link is offered)
-  function sbSearch(q, qn, cb) { SR.search(SITE, q, function (err, list) { list = list || [];
-      if (!list.length) return SR.get(SITE.search.replace("{q}", encodeURIComponent(q)), function (html) { cb([], html == null); });
+  var DOWN = 0; function down() { return Date.now() - DOWN < 10 * 60000; }
+  function sbSearch(q, qn, cb) { if (down()) return setTimeout(function () { cb([], true); }, 0);
+    SR.search(SITE, q, function (err, list) { list = list || [];
+      if (!list.length) return SR.get(SITE.search.replace("{q}", encodeURIComponent(q)), function (html) { if (html == null) DOWN = Date.now(); cb([], html == null); });
       if (list.some(function (c) { return close(c.title, qn) >= 3; }) || !/\s/.test(qn) && list.length) return cb(list);
       var key = qn.split(" ").filter(function (w) { return !STOPW[w]; }).sort(function (a, b) { return b.length - a.length; })[0];
       if (!key || key === qn) return cb(list);
