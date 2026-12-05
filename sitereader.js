@@ -3,7 +3,14 @@
    Layout-free port of the Mac reader (no innerText/offsetWidth: a parsed page has no layout). window.SR = {...} */
 (function () {
   // one retry: sites are often slow for a moment
+  // in Vesper for laptops (desktop/), ShowBox's pages are read with your pass by the app (see desktop/main.js);
+  // a "verify you're human" page is handed on as it is, so the reader sees it's ShowBox's check
+  function isWall(st, t) { return (st === 403 || st === 503) && /just a moment|challenge-platform|cf-chl|turnstile|attention required|security verification/i.test(t || ""); }
   function get(url, done, tries) {
+    if (window.VesperDesktop && VesperDesktop.siteGet && /(^|\.)showbox\.media$/i.test(hostOf(url))) {
+      return VesperDesktop.siteGet(url).then(function (r) { r = r || {}; var st = r.status | 0, t = r.text;
+        if (t == null || !st) return done(null, 0, url); if (st >= 400 && !isWall(st, t)) return done(null, st, url); done(t, st, r.url || url); }, function () { done(null, 0, url); });
+    }
     var x = new XMLHttpRequest(); x.open("GET", url, true); x.withCredentials = false; x.timeout = 25000;
     function fail(code) { if (!tries && (code === 0 || code >= 500)) return setTimeout(function () { get(url, done, 1); }, 1200); done(null, code, url); }
     x.onload = function () { if (x.status >= 400) return fail(x.status); done(x.responseText, x.status, x.responseURL || url); };
@@ -22,7 +29,7 @@
   // "checking your browser" / Turnstile / captcha pages
   function isCheck(d) {
     var t = (d.title || "") + " " + txt(d.body).slice(0, 600);
-    return /just a moment|checking (your|the) browser|attention required|generating access token|verify(ing)? (you are|that you are) (a )?human|ddos-guard|security check|one more step/i.test(t) ||
+    return /just a moment|checking (your|the) browser|attention required|generating access token|verify(ing)? (you are|that you are) (a )?human|ddos-guard|security (check|verification)|not a bot|one more step/i.test(t) ||
       !!d.querySelector(".cf-turnstile,#challenge-form,iframe[src*='challenges.cloudflare'],iframe[src*='hcaptcha'],iframe[src*='recaptcha']");
   }
 
@@ -229,6 +236,7 @@
     SR.get(pageUrl, function (html, code, final) {
       if (html == null) return cb("", "Couldn't open the page");
       var key = shareFrom(html); if (key) return cb(key);
+      if (SR.isCheck(SR.parse(html, final))) return cb("", "check");
       var calls = [], re = /url\s*:\s*['"]([^'"]*(?:share|febbox|feb)[^'"]*)['"][\s\S]{0,300}?data\s*:\s*(\{[^}]*\})/gi, m;
       while ((m = re.exec(html))) {
         var q = [], kv = /['"]?(\w+)['"]?\s*:\s*['"]?([\w.\-]+)['"]?/g, k;

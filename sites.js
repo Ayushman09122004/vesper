@@ -6,7 +6,7 @@
   function ld(k, d) { try { var v = JSON.parse(LS.getItem("vesper.sb." + k)); return v == null ? d : v; } catch (e) { return d; } }
   function sv(k, v) { try { LS.setItem("vesper.sb." + k, JSON.stringify(v)); } catch (e) {} }
   var SITE = { name: "ShowBox", url: "https://www.showbox.media/", search: "https://www.showbox.media/search?keyword={q}" };
-  var C = ld("cache", {}), HAS = ld("has", {}), HAS0 = ld("has0", 0), ON = !!ld("on", false), IDX = null, saveT = null;
+  var C = ld("cache", {}), HAS = ld("has", {}), HAS0 = ld("has0", 0), ON = !!ld("on", !!window.VesperDesktop), IDX = null, saveT = null;
   if (!HAS0) { Object.keys(HAS).forEach(function (k) { if (HAS[k] === 0) delete HAS[k]; }); sv("has", HAS); sv("has0", 1); }
   function saveLater() { clearTimeout(saveT); saveT = setTimeout(function () { sv("cache", C); sv("has", HAS); }, 1500); }
   function norm(s) { return S.norm(s || ""); }
@@ -30,7 +30,7 @@
   function boot() {
     var h = C.home;
     if (!h || Date.now() - h.at > 6 * 3600000) setTimeout(function () {
-      SR.read(SITE.url, "home", function (err, r) { if (err || !r) return;
+      SR.read(SITE.url, "home", function look(err, r) { if (err === "check" && needPass(function () { SR.read(SITE.url, "home", look); })) return; if (err || !r) return;
         C.home = { at: Date.now(), rows: r.rows.map(function (x) { return { title: x.title, items: x.items.map(slim) }; }), nav: r.nav.map(function (n) { return { title: n.title, url: n.url }; }) };
         saveLater(); more(true); });
     }, 4000); else setTimeout(more, 6000);
@@ -120,9 +120,15 @@
   // (when ShowBox answers nothing, one look at its search page tells "nothing found" apart from "ShowBox didn't answer" —
   //  e.g. its "verify you're human" check, which web pages can't pass; then nothing is remembered and a link is offered)
   var DOWN = 0; function down() { return Date.now() - DOWN < 10 * 60000; }
+  var PQ = null;
+  function needPass(then) { if (!(window.VesperDesktop && VesperDesktop.siteCheck)) return false;
+    if (PQ) { if (then) PQ.push(then); return true; } PQ = then ? [then] : [];
+    VesperDesktop.siteCheck(SITE.url, "ShowBox").then(function (ok) { var q = PQ || []; PQ = null; if (!ok) return; DOWN = 0; q.forEach(function (f) { try { f(); } catch (e) {} }); }, function () { PQ = null; });
+    return true; }
   function sbSearch(q, qn, cb) { if (down()) return setTimeout(function () { cb([], true); }, 0);
     SR.search(SITE, q, function (err, list) { list = list || [];
-      if (!list.length) return SR.get(SITE.search.replace("{q}", encodeURIComponent(q)), function (html) { if (html == null) DOWN = Date.now(); cb([], html == null); });
+      if (err === "check" && needPass(function () { sbSearch(q, qn, cb); })) return;
+      if (!list.length) return SR.get(SITE.search.replace("{q}", encodeURIComponent(q)), function (html) { var off = html == null || SR.isCheck(SR.parse(html, SITE.url)); if (off) DOWN = Date.now(); cb([], off); });
       if (list.some(function (c) { return close(c.title, qn) >= 3; }) || !/\s/.test(qn) && list.length) return cb(list);
       var key = qn.split(" ").filter(function (w) { return !STOPW[w]; }).sort(function (a, b) { return b.length - a.length; })[0];
       if (!key || key === qn) return cb(list);
@@ -174,7 +180,7 @@
     if (t.sb && !t.desc && descEl) SR.read(t.site.url, "detail", function (err, d) { if (d) { t.desc = d.desc || ""; if (descEl.isConnected) descEl.textContent = t.desc; } });
     if (t.shareKey || t.keyNone) { if (cb) cb(); return; }
     if (cb) (t.keyWait = t.keyWait || []).push(cb);
-    if (!t.keyBusy) { t.keyBusy = 1; SR.findShare(t.site.url, function (key, why) { t.keyBusy = 0; t.shareKey = key || ""; if (!key && /open the page/i.test(why || "")) DOWN = Date.now(); else t.keyNone = !key; var w = t.keyWait || []; t.keyWait = null; w.forEach(function (f) { f(); }); }); }
+    if (!t.keyBusy) { t.keyBusy = 1; SR.findShare(t.site.url, function found(key, why) { if (!key && why === "check" && needPass(function () { SR.findShare(t.site.url, found); })) return; t.keyBusy = 0; t.shareKey = key || ""; if (!key && /open the page/i.test(why || "")) DOWN = Date.now(); else t.keyNone = !key; var w = t.keyWait || []; t.keyWait = null; w.forEach(function (f) { f(); }); }); }
   }
   // one click: the tab opens during your click (browsers only allow that), then goes to FebBox the moment the link is ready
   function play(t, toast) {
