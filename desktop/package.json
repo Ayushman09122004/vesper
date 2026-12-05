@@ -1,7 +1,7 @@
 {
   "name": "vesper-desktop",
   "productName": "Vesper",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Vesper for laptops: the web app plus ShowBox, FebBox in Vesper's own player, and Netflix / Prime Video / other services inside the app.",
   "main": "main.js",
   "private": true,
@@ -10,7 +10,7 @@
     "dist": "electron-builder --publish never"
   },
   "devDependencies": {
-    "electron": "https://github.com/castlabs/electron-releases#v33.2.1+wvcus",
+    "electron": "https://github.com/castlabs/electron-releases#v44.11.6+wvcus",
     "electron-builder": "25.1.8"
   },
   "build": {
@@ -78,7 +78,7 @@
       "icon": "build/icon.png"
     },
     "electronDownload": {
-      "version": "33.2.1+wvcus",
+      "version": "44.11.6+wvcus",
       "mirror": "https://github.com/castlabs/electron-releases/releases/download/v"
     },
     "afterPack": "build/vmp.js"

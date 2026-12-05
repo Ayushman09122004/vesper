@@ -2,7 +2,7 @@
    your sign-in (for Vesper's own player), subtitle search with the keys kept in the app. */
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("VesperDesktop", {
-  version: "1.1.1",
+  version: "1.1.2",
   caps: ["fb", "subs", "frames"],
   siteGet: (url) => ipcRenderer.invoke("site-get", url),
   siteCheck: (url, name) => ipcRenderer.invoke("site-check", url, name),
