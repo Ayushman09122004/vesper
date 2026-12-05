@@ -162,7 +162,8 @@
           var ph = cur.querySelector && cur.querySelector(".sbph"), a = document.createElement("a"); a.className = "sbhint"; a.target = "_blank"; a.rel = "noopener";
           a.href = SITE.search.replace("{q}", encodeURIComponent(q)); a.textContent = "Search “" + q + "” on ShowBox ↗";
           var hw = document.createElement("a"); hw.className = "sbhint sbhow"; hw.href = "showbox.html"; hw.textContent = "Pass the check there, then tap \u201cSend to Vesper\u201d to bring the results here \u2014 set it up (once)";
-          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); a.after(hw); return; }
+          var lp = document.createElement("a"); lp.className = "sbhint sbhow"; lp.href = "download.html"; lp.textContent = "On a laptop? The Vesper app has ShowBox built in (one quick check, once) — get it";
+          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); a.after(hw); if (!window.VesperDesktop && !/iPhone|iPad|Android/i.test(navigator.userAgent)) hw.after(lp); return; }
         SSR[qn] = (list || []).map(slim); SQC[qn] = SSR[qn]; var ks = Object.keys(SQC); if (ks.length > 120) delete SQC[ks[0]]; sv("sq", SQC); paint(); next(); });
       else next();
       function next() {   // the top few Vesper matches ShowBox's own list didn't include: check them all at once

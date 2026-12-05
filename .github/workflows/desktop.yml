@@ -1,0 +1,38 @@
+# Builds Vesper for laptops (desktop/) for Windows and Mac and puts the installers on a GitHub release.
+# Run it by pushing a tag like desktop-v1.0.1 (or by hand from the Actions tab).
+name: Desktop app
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: Vesper for laptops ${{ github.ref_name }}
+          body: "Download Vesper-Setup.exe (Windows) or Vesper-mac.dmg (Mac). See https://ayushman09122004.github.io/vesper/download.html"
+          files: |
+            desktop/dist/Vesper-Setup.exe
+            desktop/dist/Vesper-portable.exe
+            desktop/dist/Vesper-mac.dmg

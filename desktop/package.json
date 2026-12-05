@@ -47,10 +47,10 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Vesper-Setup-${version}.${ext}"
+      "artifactName": "Vesper-Setup.${ext}"
     },
     "portable": {
-      "artifactName": "Vesper-${version}-portable.${ext}"
+      "artifactName": "Vesper-portable.${ext}"
     },
     "mac": {
       "target": [
@@ -62,7 +62,9 @@
         }
       ],
       "category": "public.app-category.entertainment",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "Vesper-mac.${ext}",
+      "identity": "-"
     },
     "linux": {
       "target": [
