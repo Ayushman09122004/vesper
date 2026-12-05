@@ -41,12 +41,20 @@ jobs:
       - run: npx electron-builder --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # Mac: one app per chip (castLabs' Widevine builds can't be merged into one "universal" app)
+      - name: Name the Mac files
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mv dist/Vesper-mac-arm64.dmg dist/Vesper-mac.dmg
+          mv dist/Vesper-mac-x64.dmg dist/Vesper-mac-intel.dmg
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: Vesper for laptops ${{ github.ref_name }}
-          body: "Download Vesper-Setup.exe (Windows) or Vesper-mac.dmg (Mac). See https://ayushman09122004.github.io/vesper/download.html"
+          body: "Download Vesper-Setup.exe (Windows) or Vesper-mac.dmg (Mac with Apple chip; Vesper-mac-intel.dmg for Intel Macs). See https://ayushman09122004.github.io/vesper/download.html"
           files: |
             desktop/dist/Vesper-Setup.exe
             desktop/dist/Vesper-portable.exe
             desktop/dist/Vesper-mac.dmg
+            desktop/dist/Vesper-mac-intel.dmg
