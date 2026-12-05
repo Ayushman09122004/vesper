@@ -25,7 +25,7 @@
   .steps{counter-reset:s;display:grid;gap:12px;}
   .step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px 16px 64px;}
   .step:before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:16px;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#1b120b;font-weight:800;display:flex;align-items:center;justify-content:center;}
-  .step b{display:block;margin-bottom:4px;font-size:16.5px;}
+  .step>b{display:block;margin-bottom:4px;font-size:16.5px;}
   .step p{margin:0;color:var(--dim);font-size:14.5px;}
   .btn{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:10px 16px;border-radius:11px;background:var(--acc);color:#1b120b;font-weight:800;text-decoration:none;border:0;font-size:15px;cursor:pointer;}
   .btn.ghost{background:rgba(255,255,255,.08);color:var(--text);font-weight:700;}
