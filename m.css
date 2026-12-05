@@ -918,3 +918,4 @@ a.sbhint.sbhow{background:none;padding:0 2px;color:#c9b8a6;font-weight:500;font-
 .vxi-bt{display:flex;gap:8px;margin-top:12px;}
 .vxi-go{padding:8px 14px;border-radius:10px;background:#f3a46b;color:#1b120b;font-weight:700;text-decoration:none;}
 .vxi-no{padding:8px 12px;border-radius:10px;border:0;background:rgba(255,255,255,.08);color:#ece7df;font:inherit;font-weight:600;cursor:pointer;}
+.vxi-alt{display:block;margin-top:9px;color:#b7b1c2;font-size:12.5px;text-decoration:underline;text-underline-offset:2px;}

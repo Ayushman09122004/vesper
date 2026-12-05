@@ -31,6 +31,11 @@
   <div class="top"><img src="icons/icon-192.png" alt=""><h1>Vesper for laptops</h1></div>
   <p class="lead">The same Vesper, as an app, with ShowBox working: its rows, its search and Play with FebBox.</p>
 
+  <div class="card" id="started" style="display:none;border:1px solid rgba(159,214,176,.35)">
+    <h2>Your download has started</h2>
+    <p class="muted" style="margin:0">Open it from your browser's downloads (top-right on Chrome and Edge). <b>Windows:</b> if it says "Windows protected your PC", click <b>More info → Run anyway</b>. Vesper installs and opens by itself. <b>Mac:</b> drag Vesper to Applications, then right-click it → <b>Open</b> the first time.</p>
+  </div>
+
   <a class="dl" id="main" href="https://github.com/Ayushman09122004/vesper/releases/latest/download/Vesper-Setup.exe">Download for Windows<small>Vesper-Setup.exe</small></a>
   <div class="alt">
     <a id="win" href="https://github.com/Ayushman09122004/vesper/releases/latest/download/Vesper-Setup.exe">Windows (installer)</a>
@@ -57,6 +62,7 @@
 <script>
   (function () {
     var mac = /Mac/i.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
+    if (location.hash === "#started") document.getElementById("started").style.display = "block";
     if (mac) { var m = document.getElementById("main"); m.href = document.getElementById("mac").href; m.innerHTML = "Download for Mac<small>Vesper-mac.dmg</small>"; }
   })();
 </script>

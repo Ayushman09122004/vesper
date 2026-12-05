@@ -295,14 +295,17 @@
   // ---- laptops in Chrome / Edge without the helper: a small card offers it once in a while ----
   function invite() {
     if (window.VesperPass || window.VesperDesktop) return;
-    var ua = navigator.userAgent, chromium = /Chrome\/|Edg\//.test(ua) && !/OPR\/|SamsungBrowser/.test(ua);
+    var ua = navigator.userAgent, chromium = /Chrome\/|Edg\//.test(ua) && !/OPR\/|SamsungBrowser/.test(ua), mac = /Mac/i.test(navigator.platform || ua);
     if (/iPhone|iPad|Android|Mobile/i.test(ua) || innerWidth < 900 || !(window.matchMedia && matchMedia("(pointer:fine)").matches)) return;
     var until = +(ld("inviteOff", 0) || 0); if (Date.now() < until) return;
+    // the least work first: one click downloads the app for this computer (it installs and opens by itself)
+    var REL = "https://github.com/Ayushman09122004/vesper/releases/latest/download/", file = mac ? "Vesper-mac.dmg" : "Vesper-Setup.exe";
     var c = document.createElement("div"); c.className = "vxinv";
     c.innerHTML = '<div class="vxi-ic"><img src="icons/icon-192.png" alt=""></div><div class="vxi-tx"><b>Get the full Vesper</b>' +
-      '<span>' + (chromium ? "Add the free Vesper helper to your browser: ShowBox rows and search, Play with FebBox, and episode lists. Two minutes, once."
-        : "On a laptop, the Vesper app adds ShowBox rows and search, Play with FebBox, and episode lists.") + '</span>' +
-      '<div class="vxi-bt"><a class="vxi-go" href="' + (chromium ? "extension.html" : "download.html") + '">' + (chromium ? "Show me how" : "Get the app") + '</a><button class="vxi-no">Not now</button></div></div>';
+      '<span>The Vesper app adds ShowBox rows and search, Play with FebBox, and episode lists. One download, it installs itself.</span>' +
+      '<div class="vxi-bt"><a class="vxi-go" href="' + REL + file + '">Download for ' + (mac ? "Mac" : "Windows") + '</a><button class="vxi-no">Not now</button></div>' +
+      '<a class="vxi-alt" href="' + (chromium ? "extension.html" : "download.html") + '">' + (chromium ? "Or add it to this browser instead" : "Installing help") + '</a></div>';
+    c.querySelector(".vxi-go").addEventListener("click", function () { setTimeout(function () { location.href = "download.html#started"; }, 800); });
     c.querySelector(".vxi-no").addEventListener("click", function () { sv("inviteOff", Date.now() + 14 * 86400000); c.classList.remove("on"); setTimeout(function () { c.remove(); }, 400); });
     document.body.appendChild(c); setTimeout(function () { c.classList.add("on"); }, 50);
   }
