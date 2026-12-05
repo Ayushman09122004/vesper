@@ -28,7 +28,7 @@
   // right away unless subtitles were chosen), then tell Vesper the languages
   var listed=false,ccOn=false;
   function listCaptions(){if(listed)return;listed=true;try{P.loadModule("captions");}catch(e){}
-    setTimeout(function(){if(!ccOn)try{P.setOption("captions","track",{});}catch(e){}tracks(true);},1500);}
+    setTimeout(function(){tracks(true);if(!ccOn)try{P.setOption("captions","track",{});P.unloadModule("captions");}catch(e){}},1500);}
   // the trailer's subtitle languages, told to Vesper once YouTube knows them (and whenever asked)
   var sent="";function tracks(force){try{var l=(P.getOption("captions","tracklist")||[]).map(function(x){return{c:x.languageCode,n:x.displayName||x.languageName||x.languageCode,a:x.kind==="asr"?1:0};});
     var k=JSON.stringify(l);if(force||k!==sent){sent=k;post({ev:"tracks",list:l,rates:P.getAvailablePlaybackRates?P.getAvailablePlaybackRates():[]});}}catch(e){}}
