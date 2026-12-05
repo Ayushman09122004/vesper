@@ -116,7 +116,10 @@
     qw.forEach(function (w) { if (tw.some(function (x) { return x === w || (w.length >= 3 && x.indexOf(w) === 0) || (w.length >= 4 && lev(x, w) <= (w.length >= 7 ? 2 : 1)); })) hit++; });
     return hit === qw.length ? 2 + (tw.filter(function (x) { return !STOPW[x]; }).length === qw.length ? 1 : 0) : 0; }
   // ShowBox's search doesn't forgive typos: when it finds little, also search its most distinctive word and keep the close titles
+  // (when ShowBox answers nothing, one look at its search page tells "nothing found" apart from "ShowBox didn't answer" —
+  //  e.g. its "verify you're human" check, which web pages can't pass; then nothing is remembered and a link is offered)
   function sbSearch(q, qn, cb) { SR.search(SITE, q, function (err, list) { list = list || [];
+      if (!list.length) return SR.get(SITE.search.replace("{q}", encodeURIComponent(q)), function (html) { cb([], html == null); });
       if (list.some(function (c) { return close(c.title, qn) >= 3; }) || !/\s/.test(qn) && list.length) return cb(list);
       var key = qn.split(" ").filter(function (w) { return !STOPW[w]; }).sort(function (a, b) { return b.length - a.length; })[0];
       if (!key || key === qn) return cb(list);
@@ -142,10 +145,15 @@
       if (!items.length) { if (SSR[qn]) { var sm = cur.querySelector && cur.querySelector("small"); if (sm) sm.textContent = "nothing for “" + q + "”"; var ph = cur.querySelector && cur.querySelector(".sbph"); if (ph) ph.remove(); } return; }
       var row = rowEl(S.R("On ShowBox", items.slice(0, 30), null, items.length + " · tap Play with FebBox", 1, true)), keep = cur.querySelector && cur.querySelector(".rail"), x = keep ? keep.scrollLeft : 0;
       row.classList.add("sbres"); cur.replaceWith(row); row._fill(); var nr = row.querySelector(".rail"); if (nr && x) nr.scrollLeft = x; cur = row; }
-    if (SQC[qn]) SSR[qn] = SQC[qn];
+    if (SQC[qn] && SQC[qn].length) SSR[qn] = SQC[qn];   // (a remembered empty answer is asked again)
     if (SSR[qn]) paint();   // seen this search before: instant
     setTimeout(function () { if (my !== tok) return;   // a short pause after typing
-      if (!SSR[qn]) sbSearch(q, qn, function (list) { SSR[qn] = (list || []).map(slim); SQC[qn] = SSR[qn]; var ks = Object.keys(SQC); if (ks.length > 120) delete SQC[ks[0]]; sv("sq", SQC); paint(); next(); });
+      if (!SSR[qn]) sbSearch(q, qn, function (list, down) { if (my !== tok) return;
+        if (down) { var sm = cur.querySelector && cur.querySelector("small"); if (sm) sm.textContent = "ShowBox isn’t answering web pages right now";
+          var ph = cur.querySelector && cur.querySelector(".sbph"), a = document.createElement("a"); a.className = "sbhint"; a.target = "_blank"; a.rel = "noopener";
+          a.href = SITE.search.replace("{q}", encodeURIComponent(q)); a.textContent = "Search “" + q + "” on ShowBox ↗";
+          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); return; }
+        SSR[qn] = (list || []).map(slim); SQC[qn] = SSR[qn]; var ks = Object.keys(SQC); if (ks.length > 120) delete SQC[ks[0]]; sv("sq", SQC); paint(); next(); });
       else next();
       function next() {   // the top few Vesper matches ShowBox's own list didn't include: check them all at once
         var own = {}; (SSR[qn] || []).forEach(function (c) { own[norm(c.title)] = 1; });

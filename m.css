@@ -905,3 +905,4 @@ html.desk .cwc:hover .cwa{transform:translateY(-4px);box-shadow:0 16px 34px rgba
    the top bar uses a solid tint instead of a live blur of the whole page while scrolling */
 html.desk .pc:hover{will-change:transform;}
 html.desk #top.solid{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,10,16,.94);}
+a.sbhint{display:block;text-decoration:none;font-weight:600;}
