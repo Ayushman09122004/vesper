@@ -1774,7 +1774,7 @@
     var id = D.id || (el.closest("[data-id]") || {}).dataset && el.closest("[data-id]").dataset.id;
     if (id) { var src = el.closest(".pc,.wide,.hero,.nh .art,.li") || el; fromRect = src.getBoundingClientRect(); closeSheet(); openDetail(id); }
   });
-  window.addEventListener("popstate", function () { if (window.VFS && VFS.popped()) return; closeDetail(true); });
+  window.addEventListener("popstate", function () { if (window.VP && VP.popped()) return; if (window.VFS && VFS.popped()) return; closeDetail(true); });
   $("detail").addEventListener("scroll", island, { passive: true });
 
   // the moment a finger lands on a poster, start fetching its big artwork so the page opens ready

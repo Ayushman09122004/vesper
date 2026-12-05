@@ -14,6 +14,14 @@
     function ask(op, url, name, body) { return new Promise(function (ok) { var id = ++n; cbs[id] = ok; window.postMessage({ vesperExt: 1, id: id, op: op, url: url, name: name, body: body }, location.origin); }); }
     window.VesperExt = { siteGet: function (u) { return ask("get", u); }, siteCheck: function (u, nm) { return ask("check", u, nm).then(function (r) { return !!r; }); },
       jw: function (body) { return ask("jw", "https://apis.justwatch.com/graphql", "", body); } };
+    // helper 1.1+: FebBox with your sign-in (Vesper's own player), subtitle search with the keys kept in the helper,
+    // and the free-server frames (no pop-ups, Vesper's controls)
+    if (+document.documentElement.getAttribute("data-vesper-ext") >= 2) {
+      VesperExt.caps = ["fb", "subs", "frames"];
+      VesperExt.fb = function (p, method, body) { return ask("fb", p, method || "GET", body || ""); };
+      VesperExt.fbSignIn = function () { return ask("fbSignIn").then(function (r) { return !!r; }); };
+      VesperExt.subs = function (a) { return ask("subs", "", "", JSON.stringify(a || {})); };
+    }
   })();
   window.VesperPass = window.VesperDesktop || window.VesperExt || null;
   function isWall(st, t) { return (st === 403 || st === 503) && /just a moment|challenge-platform|cf-chl|turnstile|attention required|security verification/i.test(t || ""); }

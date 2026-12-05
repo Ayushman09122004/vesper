@@ -5,8 +5,11 @@
      - you pass ShowBox's check once, in a window inside Vesper (it closes by itself when you're through);
      - Vesper then reads ShowBox through an invisible ShowBox page that uses your pass, exactly like you browsing it.
    The pass is saved in this app on this laptop (ShowBox ties it to the device), so each laptop asks once. */
-const { app, BrowserWindow, ipcMain, shell, Menu, net } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, Menu, net, session, webFrameMain } = require("electron");
+const { components } = require("electron");   // castLabs' Electron: Google's Widevine player (Netflix, Prime Video…)
 const path = require("path");
+const fs = require("fs");
+require("./subsearch.js");   // globalThis.VSS: SubDL / OpenSubtitles / Wyzie (shared with the browser helper)
 
 const SITE = process.env.VESPER_URL || "https://ayushman09122004.github.io/vesper/";   // (VESPER_URL: try a local copy)
 const PASS_HOSTS = /(^|\.)showbox\.media$/i;          // sites read with your pass
@@ -92,6 +95,85 @@ ipcMain.handle("site-check", (e, url, name) => {
   return siteCheck(url, name);
 });
 
+// ---------- FebBox: Vesper's own player uses your FebBox sign-in in this app ----------
+const FB = "https://www.febbox.com";
+const FB_OK = /^\/console\/(user_info|file_list_ajax|file_more_info|video_quality_list|player|file_share_query|file_share_save)(\?|$)/;
+const SUBFILE = /^https:\/\/[^\/]+\/[^?#]+\.(srt|vtt|ass|ssa)(\?|$)/i;   // FebBox's subtitle files (they live on other addresses)
+async function fb(p, method, body) {
+  if (typeof p === "string" && SUBFILE.test(p)) { try { const r = await net.fetch(p); return { status: r.status, text: await r.text() }; } catch (e) { return { status: 0, text: null }; } }
+  if (typeof p !== "string" || !FB_OK.test(p)) return null;
+  try {
+    const post = method === "POST";
+    const r = await session.defaultSession.fetch(FB + p, { method: post ? "POST" : "GET", credentials: "include",
+      headers: post ? { "X-Requested-With": "XMLHttpRequest", "Content-Type": "application/x-www-form-urlencoded" } : { "X-Requested-With": "XMLHttpRequest" },
+      body: post ? String(body || "") : undefined });
+    return { status: r.status, text: await r.text() };
+  } catch (e) { return { status: 0, text: null }; }
+}
+async function fbUser() { const r = await fb("/console/user_info"); try { const j = JSON.parse(r.text); return j && j.code === 1 && j.user ? j.user : null; } catch (e) { return null; } }
+let signing = null;
+async function fbSignIn() {
+  if (await fbUser()) return true;
+  if (signing) return signing;
+  signing = new Promise((resolve) => {
+    const w = new BrowserWindow({ parent: win || undefined, width: 520, height: 720, title: "Sign in to FebBox", autoHideMenuBar: true, backgroundColor: "#ffffff",
+      webPreferences: { sandbox: true, contextIsolation: true } });
+    let done = false;
+    const finish = (ok) => { if (done) return; done = true; clearInterval(t); if (!w.isDestroyed()) w.destroy(); signing = null; resolve(ok); };
+    const t = setInterval(async () => { if (await fbUser()) finish(true); }, 2000);
+    w.on("closed", async () => finish(!!(await fbUser())));
+    w.loadURL(FB + "/login").catch(() => {});
+  });
+  return signing;
+}
+ipcMain.handle("fb", (e, p, method, body) => fromVesper(e) ? fb(p, method, body) : null);
+ipcMain.handle("fb-signin", (e) => fromVesper(e) ? fbSignIn() : false);
+
+// ---------- subtitles: your SubDL / OpenSubtitles / Wyzie keys are kept in this app, never on the website ----------
+const KEYS = () => path.join(app.getPath("userData"), "subtitle-keys.json");
+function keys() { try { return JSON.parse(fs.readFileSync(KEYS(), "utf8")) || {}; } catch (e) { return {}; } }
+ipcMain.handle("subs", async (e, a) => {
+  if (!fromVesper(e) || !a || typeof a !== "object") return null;
+  try {
+    if (a.act === "status") return VSS.has(keys());
+    if (a.act === "setKeys") {
+      const k = a.keys || {}, cur = keys(), out = {};
+      ["osKey", "osUser", "osPass", "subdlKey", "wyzieKey"].forEach((n) => { const v = k[n] == null ? cur[n] : String(k[n]).trim().slice(0, 200); if (v) out[n] = v; });
+      fs.writeFileSync(KEYS(), JSON.stringify(out)); return VSS.has(out);
+    }
+    if (a.act === "search") return await VSS.search(keys(), a.q || {});
+    if (a.act === "download") return { b64: VSS.b64(await VSS.download(keys(), a.item)) };
+  } catch (x) { return { error: String((x && x.message) || x) }; }
+  return null;
+});
+
+// ---------- free servers feel built in: the helper's frame scripts go into Vesper's player frames ----------
+// (the newest copy comes from the website, so it improves without reinstalling; the copy in the app is the fallback)
+let FRAME_JS = "";
+function frameJs() {
+  const local = ["frame.js", "frame-main.js"].map((f) => { try { return fs.readFileSync(path.join(__dirname, f), "utf8"); } catch (e) { return ""; } }).join("\n");
+  FRAME_JS = local;
+  Promise.all(["frame.js", "frame-main.js"].map((f) => net.fetch(SITE + "extension/" + f).then((r) => r.ok ? r.text() : Promise.reject()))).then((t) => { FRAME_JS = t.join("\n"); }, () => {});
+}
+function injectFrames(wc) {
+  wc.on("did-frame-finish-load", (ev, isMain, pid, rid) => {
+    if (isMain || !FRAME_JS) return;
+    let f = null; try { f = webFrameMain.fromId(pid, rid); } catch (e) {}
+    if (f && !f.isDestroyed?.()) f.executeJavaScript(FRAME_JS).catch(() => {});
+  });
+}
+
+// ---------- safety: nothing downloads by itself ----------
+// Only Vesper's own files (a backup you save, made inside Vesper's page) may download; anything a player, an ad or
+// another site tries to download is cancelled.
+function guardDownloads() {
+  session.defaultSession.on("will-download", (ev, item) => {
+    const u = item.getURL() || "", site = new URL(SITE).origin;
+    if (u.startsWith(SITE) || u.startsWith("blob:" + site)) return;
+    ev.preventDefault();
+  });
+}
+
 // ---------- the main window ----------
 function createWindow() {
   win = new BrowserWindow({
@@ -101,17 +183,32 @@ function createWindow() {
   });
   win.loadURL(SITE);
   // FebBox, players and other pages Vesper opens stay inside the app, in their own window
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  // (only Vesper itself may open windows: a player frame's pop-up ads are refused)
+  win.webContents.setWindowOpenHandler(({ url, referrer }) => {
+    const from = (referrer && referrer.url) || "";
+    if (from && !from.startsWith(SITE)) return { action: "deny" };
     if (/^https?:|^about:blank/.test(url)) return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: "#0a0a10", width: 1280, height: 800 } };
     return { action: "deny" };
   });
-  // the main window always shows Vesper; any other address it's sent to opens in your normal browser
-  win.webContents.on("will-navigate", (ev, url) => { if (!url.startsWith(SITE)) { ev.preventDefault(); shell.openExternal(url); } });
+  // the main window always shows Vesper; any other address Vesper sends it to opens in your normal browser
+  // (a player frame trying to take over the window is simply stopped)
+  win.webContents.on("will-navigate", (ev, url) => {
+    if (url.startsWith(SITE)) return;
+    ev.preventDefault();
+    const by = ev.initiator; if (by && by !== win.webContents.mainFrame) return;
+    shell.openExternal(url);
+  });
+  injectFrames(win.webContents);
   win.on("closed", () => { win = null; });
 }
 
 Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }]) : null);
-app.whenReady().then(() => {
+// streaming services see a normal Chrome (they turn away unknown browsers)
+app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|vesper-desktop|Vesper)\/\S+/gi, "");
+app.whenReady().then(async () => {
+  if (components && components.whenReady) { try { await components.whenReady(); } catch (e) { console.log("Widevine:", e && e.message); } }
+  frameJs();
+  guardDownloads();
   createWindow();
   app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });

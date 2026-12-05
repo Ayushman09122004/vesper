@@ -1,5 +1,5 @@
 /* On Vesper's page: tells Vesper the helper is here, and carries its ShowBox requests to the helper (bg.js). */
-document.documentElement.setAttribute("data-vesper-ext", "1");
+document.documentElement.setAttribute("data-vesper-ext", "2");
 window.addEventListener("message", function (e) {
   if (e.source !== window || !e.data || e.data.vesperExt !== 1) return;
   var m = e.data;

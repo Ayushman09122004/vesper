@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Vesper ShowBox helper",
-  "version": "1.0.0",
-  "description": "Gives Vesper (ayushman09122004.github.io/vesper) ShowBox and episode lists: reads ShowBox with your own \"I'm human\" pass, and JustWatch's episode lists.",
+  "name": "Vesper Helper",
+  "version": "1.1.0",
+  "description": "Gives Vesper (ayushman09122004.github.io/vesper) ShowBox, FebBox in Vesper's own player, subtitles, episode lists, and free servers without pop-ups.",
   "icons": {
     "128": "icon128.png"
   },
@@ -14,7 +14,16 @@
   "host_permissions": [
     "https://www.showbox.media/*",
     "https://showbox.media/*",
-    "https://apis.justwatch.com/*"
+    "https://apis.justwatch.com/*",
+    "https://www.febbox.com/*",
+    "https://febbox.com/*",
+    "https://api.opensubtitles.com/*",
+    "https://*.opensubtitles.com/*",
+    "https://api.subdl.com/*",
+    "https://dl.subdl.com/*",
+    "https://sub.wyzie.io/*",
+    "https://*.wyzie.io/*",
+    "https://v3.sg.media-imdb.com/*"
   ],
   "background": {
     "service_worker": "bg.js"
@@ -28,6 +37,31 @@
         "bridge.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "frame.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "frame-main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
+      "world": "MAIN"
     }
   ]
 }

@@ -15,6 +15,9 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      EVS_ACCOUNT: ${{ secrets.EVS_ACCOUNT }}
+      EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
     defaults:
       run:
         working-directory: desktop
@@ -23,7 +26,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # castLabs' Electron (Widevine, for Netflix / Prime Video inside the app); install updates the lock file
+      - run: npm install --no-audit --no-fund
+      # signs the app's Widevine player with your castLabs EVS account (repository secrets EVS_ACCOUNT, EVS_PASSWD)
+      - name: castLabs VMP sign-in
+        if: env.EVS_ACCOUNT != ''
+        shell: bash
+        run: |
+          pip install --upgrade castlabs-evs
+          python -m castlabs_evs.account reauth -A "$EVS_ACCOUNT" -P "$EVS_PASSWD"
       - run: npx electron-builder --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"

@@ -134,6 +134,7 @@
     ".fsep{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}" +
     ".fsep select{flex:1;min-width:120px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:0;padding:0 10px;font:600 14px -apple-system,system-ui,sans-serif}" +
     ".fsep button{height:40px;border-radius:10px;border:0;background:rgba(255,255,255,.12);color:#fff;padding:0 14px;font:600 14px -apple-system,system-ui,sans-serif;cursor:pointer}" +
+    ".fsv .fsauto{z-index:5}.fsv .fssub{z-index:3}.fsv:fullscreen{width:100vw;height:100vh;aspect-ratio:auto}" +
     ".fsauto{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:10px;background:rgba(10,10,14,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:12px;padding:9px 10px 9px 14px;color:#fff;font:500 13.5px -apple-system,system-ui,sans-serif}" +
     ".fsauto span{flex:1}.fsauto button{border:0;border-radius:99px;background:#fff;color:#000;font:600 13px -apple-system,system-ui,sans-serif;padding:7px 13px;cursor:pointer}.fsauto button.g{background:rgba(255,255,255,.16);color:#fff}" +
     ".fsrv button.bad{opacity:.45}.fsrv button.ok small{color:#7be0a8}" +
@@ -319,6 +320,7 @@
   // KissKH's page: hide its header and size the frame so its video fills our box
   function fitKK() {
     var box = el && el.querySelector(".fsv"), f = box && box.querySelector("iframe"); if (!f || !box.classList.contains("kk")) return;
+    if (BI()) { f.style.width = f.style.height = f.style.left = f.style.top = ""; return; }   // built in: the picture alone fills the frame
     var W0 = box.clientWidth, H0 = box.clientHeight;   // layout size (already sideways when turned)
     var w = Math.min(W0, H0 * 16 / 9), hdr = w >= 768 ? 64 : 56;
     f.style.width = w + "px"; f.style.left = (W0 - w) / 2 + "px"; f.style.top = (H0 - w * 9 / 16) / 2 - hdr + "px"; f.style.height = (w * 9 / 16 + hdr) + "px";
@@ -381,12 +383,49 @@
     f.setAttribute("allowfullscreen", ""); f.setAttribute("referrerpolicy", "origin");
     if (sv0.ad === "lock") f.setAttribute("sandbox", SB);   // pop-up and redirect ads can't fire from in here
     f.src = src;
-    f.onload = function () { msg.textContent = ""; if (sv0.kk && W && W.f === f && !W.done) settle(true); };
+    f.onload = function () { msg.textContent = ""; if (sv0.kk && W && W.f === f && !W.done) settle(true); if (FS && W && W.f === f) { fcmd("start"); fcmd("pic", !FS.own); } };
     box.insertBefore(f, box.firstChild); fitKK();
     if (tv && P.imdb) { EPL[P.imdb] = { s: P.s, e: P.e, at: Date.now() }; var ks = Object.keys(EPL); if (ks.length > 300) delete EPL[ks[0]]; sv("ep", EPL); }
-    watch(sv0, f); subFor();
+    watch(sv0, f); subFor(); biSetup(box);
+    if (P.resume && FS) { P.seekTo = P.resume; P.resume = 0; }
     if (P.resume) { var rs = P.resume; P.resume = 0; setTimeout(function () { if (!W || W.tick) return; banner("<span>Last time you stopped at <b>" + clock(rs) + "</b> — skip there in the player.</span>"); setTimeout(function () { var b = el && el.querySelector(".fsauto"); if (b && /stopped at/.test(b.textContent)) banner(null); }, 9000); }, 1500); }
   }
+  // ---------- built in (laptop app / Vesper helper): Vesper's own controls over the server's player ----------
+  // The helper's frame script (extension/frame.js) drives the player's own <video> and reports its time; Vesper's
+  // controls sit over the frame, so no click reaches the player (its pop-up ads can't fire) and only the picture shows.
+  // The hand button lets clicks through when a server needs its own buttons.
+  function BI() { return !!(window.VP && VP.can("frames")); }
+  var FS = null, fsBar = null;
+  function fcmd(c, t) { if (W && W.f) try { W.f.contentWindow.postMessage({ __vtv: { c: c, t: t } }, "*"); } catch (e) {} }
+  function fsFull() { var box = el.querySelector(".fsv"); if (document.fullscreenElement) document.exitFullscreen().catch(function () {}); else box.requestFullscreen().catch(function () { maxi(!el.classList.contains("max")); }); }
+  function biSetup(box) {
+    if (!BI()) { FS = null; return; }
+    FS = { t: 0, d: 0, paused: true, muted: false, vol: 1, buf: 0, own: 0, picAt: 0 };
+    var ov = box.querySelector(".vpbar");
+    if (!ov) {
+      ov = document.createElement("div"); ov.className = "vpbar"; ov.innerHTML = '<div class="vphit"></div><div class="vpnote"></div>'; box.appendChild(ov);
+      fsBar = VP.bar(ov, { state: function () { return FS || {}; }, toggle: function () { fcmd("toggle"); }, seek: function (t) { fcmd("seek", t); }, skip: function (d) { fcmd("skip", d); },
+        vol: function (v) { fcmd("vol", v); }, mute: function (m) { fcmd("mute", m); }, full: fsFull, isFull: function () { return !!document.fullscreenElement; },
+        extras: [{ k: "cc", icon: VP.IC.cc, title: "Subtitles (s)", fn: function () { subToggle(); }, on: function () { return !!SUB.cues; } },
+          { k: "own", icon: VP.IC.hand, title: "Use the player’s own controls", fn: function () { biOwn(!(FS && FS.own)); }, on: function () { return FS && FS.own; } }] });
+      ov._wake = VP.calmer(ov, function () { return !FS || FS.paused; }, function () { fsBar.paint(); });
+      ov.querySelector(".vphit").addEventListener("click", function () { fcmd("toggle"); });
+      ov.querySelector(".vphit").addEventListener("dblclick", fsFull);
+    }
+    ov.classList.remove("pass"); fsBar.paint(); ov._wake(true);
+  }
+  function biOwn(on) { if (!FS) return; FS.own = on ? 1 : 0; var ov = el.querySelector(".vpbar"); if (ov) ov.classList.toggle("pass", !!on); fcmd("pic", !on); fsBar.paint();
+    biNote(on ? "Clicks now go to the server’s own player. Tap the hand again for Vesper’s controls." : "Vesper’s controls are back"); }
+  function biNote(t) { var n = el && el.querySelector(".vpbar .vpnote"); if (!n) return; n.textContent = t; n.classList.add("on"); clearTimeout(n._t); n._t = setTimeout(function () { n.classList.remove("on"); }, 3200); }
+  function biReport(ev, vt) {
+    if (!FS) return; if (+ev.currentTime >= 0) FS.t = +ev.currentTime; if (+ev.duration > 0) FS.d = +ev.duration;
+    if (vt) { FS.paused = !!vt.paused; FS.muted = !!vt.muted; FS.vol = vt.vol; FS.buf = vt.buf || 0; }
+    else if (/^(pause|ended)$/.test(ev.event)) FS.paused = true; else if (/^(play|playing)$/.test(ev.event)) FS.paused = false;
+    if (!FS.own && Date.now() - FS.picAt > 3000) { FS.picAt = Date.now(); fcmd("pic", true); }   // frames that appear later get it too
+    if (P && P.seekTo && FS.d > P.seekTo + 30) { var s0 = P.seekTo; P.seekTo = 0; fcmd("seek", s0); biNote("Resumed at " + clock(s0)); }
+    if (fsBar) fsBar.paint();
+  }
+  function subToggle() { if (SUB.cues) { SUB.prev = SUB.lang; subUse("off"); } else subUse(SUB.prev && SUB.prev !== "off" ? SUB.prev : "english"); }
   // ---------- Continue watching: where you stopped, per title (from the players' own time reports) ----------
   var CW = ld("cw", {}), cwT = 0;
   function prog(cur, dur) {
@@ -458,6 +497,7 @@
       if (ev.event === "fullscreen-enter" || ev.event === "fullscreen-exit") { pin(ev.event === "fullscreen-enter"); return; }
       if (ev.event === "play" || ev.event === "playing" || +ev.duration > 0 || +ev.currentTime > 0.3) { if (!W.done) settle(true); }
       if (+ev.currentTime > 0 && +ev.duration > 0) prog(+ev.currentTime, +ev.duration);
+      biReport(ev, d.vtv);
       flow(ev);
       if (ev.event === "ended" && P.t.type === "SHOW" && W.done && !(UN && UN.key === subKey() && UN.left <= 0)) { if (UN) clearInterval(UN.tick); banner(null); step(1); }
       return;
@@ -621,10 +661,14 @@
     if (!el || !el.classList.contains("on") || e.metaKey || e.ctrlKey || e.altKey || /input|select|textarea/i.test((e.target.tagName || ""))) return;
     var k = e.key.toLowerCase(), hit = true;
     if (k === "escape") { if (el.classList.contains("max")) maxi(false); else close(); }
-    else if (k === "f") maxi(!el.classList.contains("max"));
+    else if (k === "f") { if (FS) fsFull(); else maxi(!el.classList.contains("max")); }
     else if (k === "n" && P.t.type === "SHOW") step(1);
     else if (k === "p" && P.t.type === "SHOW") step(-1);
-    else if (k === "s") { if (SUB.cues) { SUB.prev = SUB.lang; subUse("off"); } else subUse(SUB.prev && SUB.prev !== "off" ? SUB.prev : "english"); }
+    else if (k === "s") subToggle();
+    else if (FS && (k === " " || k === "k")) fcmd("toggle");
+    else if (FS && k === "arrowleft") fcmd("skip", -10);
+    else if (FS && k === "arrowright") fcmd("skip", 10);
+    else if (FS && k === "m") fcmd("mute", !FS.muted);
     else if (k === "[" || k === "]") { if (!SUB.cues) return; SUB.off = Math.round((SUB.off + (k === "]" ? 0.5 : -0.5)) * 10) / 10; sv("suboff:" + (P.imdb || P.t.id), SUB.off); subTick(); dock(); }
     else hit = false;
     if (hit) e.preventDefault();

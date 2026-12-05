@@ -186,6 +186,7 @@
   // one click: the tab opens during your click (browsers only allow that), then goes to FebBox the moment the link is ready
   function play(t, toast) {
     if (!t || !t.site) return;
+    if (window.VP && VP.canFeb()) return VP.feb(t, toast);   // laptop app / helper: Vesper's own player
     var url = function () { return "https://www.febbox.com/share/" + t.shareKey; };
     if (t.shareKey) { window.open(url(), "_blank"); return; }
     if (t.keyNone) { toast("ShowBox has no FebBox copy of this right now"); return; }
