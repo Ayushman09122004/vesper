@@ -13,17 +13,22 @@
     P=new YT.Player("p",{width:"100%",height:"100%",videoId:id,
       playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,start:start,mute:muted?1:0,cc_load_policy:0},
       events:{onReady:function(e){if(muted)e.target.mute();e.target.playVideo();post({ev:"ready",d:e.target.getDuration()});},
-        onStateChange:function(e){post({ev:"state",s:e.data,t:P.getCurrentTime(),d:P.getDuration()});if(e.data===1)tracks();},
+        onStateChange:function(e){post({ev:"state",s:e.data,t:P.getCurrentTime(),d:P.getDuration()});if(e.data===1)listCaptions();},
         onApiChange:function(){tracks();},
         onError:function(e){post({ev:"error",code:e.data});}}});};
   window.addEventListener("message",function(e){var m=e.data||{};if(!P||!m.cmd)return;
     try{if(m.cmd==="play")P.playVideo();else if(m.cmd==="pause")P.pauseVideo();else if(m.cmd==="mute")P.mute();
       else if(m.cmd==="unmute"){P.unMute();P.setVolume(100);}else if(m.cmd==="stop")P.stopVideo();else if(m.cmd==="seek")P.seekTo(m.t,true);
       // subtitles: m.lang = a track's language code, or "" for off; m.size = -1 (small) … 3 (largest); speed: m.rate
-      else if(m.cmd==="cc"){if(m.lang){P.loadModule("captions");P.setOption("captions","track",{languageCode:m.lang});}else{P.setOption("captions","track",{});P.unloadModule("captions");}post({ev:"cc",lang:m.lang||""});}
+      else if(m.cmd==="cc"){ccOn=!!m.lang;if(m.lang){P.loadModule("captions");P.setOption("captions","track",{languageCode:m.lang});}else{P.setOption("captions","track",{});P.unloadModule("captions");}post({ev:"cc",lang:m.lang||""});}
       else if(m.cmd==="ccsize"){P.setOption("captions","fontSize",m.size);}
       else if(m.cmd==="rate"){P.setPlaybackRate(m.rate);post({ev:"rate",rate:P.getPlaybackRate()});}
-      else if(m.cmd==="tracks"){tracks(true);}}catch(err){}});
+      else if(m.cmd==="tracks"){if(!listed)listCaptions();else tracks(true);}}catch(err){}});
+  // YouTube only lists a video's subtitle languages once its captions module is on: switch it on once (hidden again
+  // right away unless subtitles were chosen), then tell Vesper the languages
+  var listed=false,ccOn=false;
+  function listCaptions(){if(listed)return;listed=true;try{P.loadModule("captions");}catch(e){}
+    setTimeout(function(){if(!ccOn)try{P.setOption("captions","track",{});}catch(e){}tracks(true);},1500);}
   // the trailer's subtitle languages, told to Vesper once YouTube knows them (and whenever asked)
   var sent="";function tracks(force){try{var l=(P.getOption("captions","tracklist")||[]).map(function(x){return{c:x.languageCode,n:x.displayName||x.languageName||x.languageCode,a:x.kind==="asr"?1:0};});
     var k=JSON.stringify(l);if(force||k!==sent){sent=k;post({ev:"tracks",list:l,rates:P.getAvailablePlaybackRates?P.getAvailablePlaybackRates():[]});}}catch(e){}}
