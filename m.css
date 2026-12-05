@@ -907,3 +907,14 @@ html.desk .pc:hover{will-change:transform;}
 html.desk #top.solid{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,10,16,.94);}
 a.sbhint{display:block;text-decoration:none;font-weight:600;}
 a.sbhint.sbhow{background:none;padding:0 2px;color:#c9b8a6;font-weight:500;font-size:13px;}
+/* the "Get the full Vesper" card (laptops without the helper) */
+.vxinv{position:fixed;right:24px;bottom:24px;z-index:90;display:flex;gap:14px;align-items:flex-start;max-width:380px;padding:16px 18px;border-radius:18px;
+  background:rgba(22,20,30,.92);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.08);box-shadow:0 18px 50px rgba(0,0,0,.45);
+  color:#ece7df;font-size:14px;line-height:1.45;opacity:0;transform:translateY(14px);transition:opacity .35s ease,transform .35s ease;}
+.vxinv.on{opacity:1;transform:none;}
+.vxi-ic img{width:44px;height:44px;border-radius:11px;display:block;}
+.vxi-tx b{display:block;font-size:15.5px;margin-bottom:3px;}
+.vxi-tx span{color:#b7b1c2;}
+.vxi-bt{display:flex;gap:8px;margin-top:12px;}
+.vxi-go{padding:8px 14px;border-radius:10px;background:#f3a46b;color:#1b120b;font-weight:700;text-decoration:none;}
+.vxi-no{padding:8px 12px;border-radius:10px;border:0;background:rgba(255,255,255,.08);color:#ece7df;font:inherit;font-weight:600;cursor:pointer;}

@@ -1510,6 +1510,11 @@
     dtab(t.type === "SHOW" ? "eps" : "more");
     startPreview(t);
     if (window.VSB && t.site) VSB.prep(t, d.querySelector(".desc"));
+    else if (window.VSB && VSB.lookup) { var dtok = d._sbt = (d._sbt || 0) + 1;
+      VSB.lookup(t, function () { if (d._sbt !== dtok || !d.classList.contains("on") || d.querySelector("[data-feb]")) return;
+        var b = document.createElement("button"); b.className = "btn wide feb"; b.setAttribute("data-feb", t.id); b.innerHTML = G.play + "Play with FebBox";
+        var ref = d.querySelector(".dbody [data-free]") || d.querySelector(".dbody .also") || d.querySelector(".dbody .desc");   // apps first, then FebBox, then free
+        if (ref) ref.parentNode.insertBefore(b, ref); VSB.prep(t, d.querySelector(".desc")); }); }
     if (window.VFS) VFS.prep(t, d);
   }
   function actsHTML(t) {

@@ -1,7 +1,7 @@
 {
   "name": "vesper-desktop",
   "productName": "Vesper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Vesper for laptops: the web app plus ShowBox (with a one-time human check).",
   "main": "main.js",
   "private": true,

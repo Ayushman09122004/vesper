@@ -5,7 +5,7 @@
      - you pass ShowBox's check once, in a window inside Vesper (it closes by itself when you're through);
      - Vesper then reads ShowBox through an invisible ShowBox page that uses your pass, exactly like you browsing it.
    The pass is saved in this app on this laptop (ShowBox ties it to the device), so each laptop asks once. */
-const { app, BrowserWindow, ipcMain, shell, Menu } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, Menu, net } = require("electron");
 const path = require("path");
 
 const SITE = process.env.VESPER_URL || "https://ayushman09122004.github.io/vesper/";   // (VESPER_URL: try a local copy)
@@ -80,6 +80,12 @@ function siteCheck(url, name) {
 ipcMain.handle("site-get", (e, url) => {
   if (!fromVesper(e) || typeof url !== "string" || !/^https:\/\//.test(url) || !PASS_HOSTS.test(hostOf(url))) return { status: 0, url, text: null };
   return readerGet(url);
+});
+// episode lists: JustWatch answers websites with "no"; the app asks it directly
+ipcMain.handle("jw", async (e, body) => {
+  if (!fromVesper(e) || typeof body !== "string" || body.length > 20000) return null;
+  try { const r = await net.fetch("https://apis.justwatch.com/graphql", { method: "POST", headers: { "content-type": "application/json" }, body });
+    return { status: r.status, url: "https://apis.justwatch.com/graphql", text: await r.text() }; } catch (x) { return { status: 0, text: null }; }
 });
 ipcMain.handle("site-check", (e, url, name) => {
   if (!fromVesper(e) || typeof url !== "string" || !/^https:\/\//.test(url) || !PASS_HOSTS.test(hostOf(url))) return false;

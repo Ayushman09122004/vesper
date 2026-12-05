@@ -14,6 +14,8 @@
   G.vesperFetch = function (url, opt) {
     opt = opt || {};
     if (url === JW) {
+      var P = G.VesperPass;
+      if (!PROXY && P && P.jw) return P.jw(opt.body || "").then(function (r) { if (!r || !r.text || r.status >= 400) throw new Error("HTTP " + ((r && r.status) || 0)); return JSON.parse(r.text); });
       if (!PROXY) return Promise.reject(new Error("no proxy"));
       url = PROXY.replace(/\/$/, "") + "/jw";
     }

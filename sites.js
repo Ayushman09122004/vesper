@@ -6,7 +6,7 @@
   function ld(k, d) { try { var v = JSON.parse(LS.getItem("vesper.sb." + k)); return v == null ? d : v; } catch (e) { return d; } }
   function sv(k, v) { try { LS.setItem("vesper.sb." + k, JSON.stringify(v)); } catch (e) {} }
   var SITE = { name: "ShowBox", url: "https://www.showbox.media/", search: "https://www.showbox.media/search?keyword={q}" };
-  var C = ld("cache", {}), HAS = ld("has", {}), HAS0 = ld("has0", 0), ON = !!ld("on", !!window.VesperDesktop), IDX = null, saveT = null;
+  var C = ld("cache", {}), HAS = ld("has", {}), HAS0 = ld("has0", 0), ON = !!ld("on", !!window.VesperPass), IDX = null, saveT = null;
   if (!HAS0) { Object.keys(HAS).forEach(function (k) { if (HAS[k] === 0) delete HAS[k]; }); sv("has", HAS); sv("has0", 1); }
   function saveLater() { clearTimeout(saveT); saveT = setTimeout(function () { sv("cache", C); sv("has", HAS); }, 1500); }
   function norm(s) { return S.norm(s || ""); }
@@ -121,9 +121,9 @@
   //  e.g. its "verify you're human" check, which web pages can't pass; then nothing is remembered and a link is offered)
   var DOWN = 0; function down() { return Date.now() - DOWN < 10 * 60000; }
   var PQ = null;
-  function needPass(then) { if (!(window.VesperDesktop && VesperDesktop.siteCheck)) return false;
+  function needPass(then) { if (!(window.VesperPass && VesperPass.siteCheck)) return false;
     if (PQ) { if (then) PQ.push(then); return true; } PQ = then ? [then] : [];
-    VesperDesktop.siteCheck(SITE.url, "ShowBox").then(function (ok) { var q = PQ || []; PQ = null; if (!ok) return; DOWN = 0; q.forEach(function (f) { try { f(); } catch (e) {} }); }, function () { PQ = null; });
+    VesperPass.siteCheck(SITE.url, "ShowBox").then(function (ok) { var q = PQ || []; PQ = null; if (!ok) return; DOWN = 0; q.forEach(function (f) { try { f(); } catch (e) {} }); }, function () { PQ = null; });
     return true; }
   function sbSearch(q, qn, cb) { if (down()) return setTimeout(function () { cb([], true); }, 0);
     SR.search(SITE, q, function (err, list) { list = list || [];
@@ -163,7 +163,7 @@
           a.href = SITE.search.replace("{q}", encodeURIComponent(q)); a.textContent = "Search “" + q + "” on ShowBox ↗";
           var hw = document.createElement("a"); hw.className = "sbhint sbhow"; hw.href = "showbox.html"; hw.textContent = "Pass the check there, then tap \u201cSend to Vesper\u201d to bring the results here \u2014 set it up (once)";
           var lp = document.createElement("a"); lp.className = "sbhint sbhow"; lp.href = "download.html"; lp.textContent = "On a laptop? The Vesper app has ShowBox built in (one quick check, once) — get it";
-          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); a.after(hw); if (!window.VesperDesktop && !/iPhone|iPad|Android/i.test(navigator.userAgent)) hw.after(lp); return; }
+          if (ph) ph.replaceWith(a); else if (cur.appendChild) cur.appendChild(a); a.after(hw); if (!window.VesperPass && !/iPhone|iPad|Android/i.test(navigator.userAgent)) hw.after(lp); return; }
         SSR[qn] = (list || []).map(slim); SQC[qn] = SSR[qn]; var ks = Object.keys(SQC); if (ks.length > 120) delete SQC[ks[0]]; sv("sq", SQC); paint(); next(); });
       else next();
       function next() {   // the top few Vesper matches ShowBox's own list didn't include: check them all at once
@@ -276,7 +276,9 @@
   }
   function cancel() { tok++; btok++; wtok++; }
 
-  window.VSB = { reindex: function () { IDX = null; }, on: function () { return ON; }, toggle: toggle, searchInto: searchInto, prep: prep, play: play, browse: browse, works: works, cancel: cancel, T: T,
+  // a title page asks ShowBox whether it has this title (remembered); yes → Play with FebBox joins its buttons
+  function lookup(t, cb) { if (!ON || !t || t.site || t.sb || !t.title || down()) return; check(t, function (yes) { if (yes && t.site) cb(); }); }
+  window.VSB = { lookup: lookup, reindex: function () { IDX = null; }, on: function () { return ON; }, toggle: toggle, searchInto: searchInto, prep: prep, play: play, browse: browse, works: works, cancel: cancel, T: T,
     cached: function () { var out = [], seen = {}; Object.keys(SQC).forEach(function (k) { (SQC[k] || []).forEach(function (c) { if (!seen[c.url]) { seen[c.url] = 1; out.push(c); } }); });
       ((C.home && C.home.rows) || []).concat((C.more && C.more.lists) || []).forEach(function (r) { r.items.forEach(function (c) { if (!seen[c.url]) { seen[c.url] = 1; out.push(c); } }); }); return out; },
     label: function (t) { return t && t.site ? '<span class="sbl">ShowBox</span>' : ""; } };
@@ -290,6 +292,20 @@
     if (d.q) { var qn = norm(d.q); SQC[qn] = items; SSR[qn] = items; sv("sq", SQC); setTimeout(function () { if (window.VUI) VUI.go("search", null, d.q); }, 400); }
     else { C.home = { at: Date.now(), rows: [{ title: "On ShowBox", items: items }], nav: (C.home && C.home.nav) || [] }; saveLater(); }
   }
-  function start() { if (!S.ALL || !S.SECTIONS) return setTimeout(start, 300); try { receive(); } catch (e) {} wrapSections(); boot(); }
+  // ---- laptops in Chrome / Edge without the helper: a small card offers it once in a while ----
+  function invite() {
+    if (window.VesperPass || window.VesperDesktop) return;
+    var ua = navigator.userAgent, chromium = /Chrome\/|Edg\//.test(ua) && !/OPR\/|SamsungBrowser/.test(ua);
+    if (/iPhone|iPad|Android|Mobile/i.test(ua) || innerWidth < 900 || !(window.matchMedia && matchMedia("(pointer:fine)").matches)) return;
+    var until = +(ld("inviteOff", 0) || 0); if (Date.now() < until) return;
+    var c = document.createElement("div"); c.className = "vxinv";
+    c.innerHTML = '<div class="vxi-ic"><img src="icons/icon-192.png" alt=""></div><div class="vxi-tx"><b>Get the full Vesper</b>' +
+      '<span>' + (chromium ? "Add the free Vesper helper to your browser: ShowBox rows and search, Play with FebBox, and episode lists. Two minutes, once."
+        : "On a laptop, the Vesper app adds ShowBox rows and search, Play with FebBox, and episode lists.") + '</span>' +
+      '<div class="vxi-bt"><a class="vxi-go" href="' + (chromium ? "extension.html" : "download.html") + '">' + (chromium ? "Show me how" : "Get the app") + '</a><button class="vxi-no">Not now</button></div></div>';
+    c.querySelector(".vxi-no").addEventListener("click", function () { sv("inviteOff", Date.now() + 14 * 86400000); c.classList.remove("on"); setTimeout(function () { c.remove(); }, 400); });
+    document.body.appendChild(c); setTimeout(function () { c.classList.add("on"); }, 50);
+  }
+  function start() { if (!S.ALL || !S.SECTIONS) return setTimeout(start, 300); try { receive(); } catch (e) {} wrapSections(); boot(); setTimeout(function () { try { invite(); } catch (e) {} }, 6000); }
   start();
 })();

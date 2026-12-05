@@ -5,10 +5,21 @@
   // one retry: sites are often slow for a moment
   // in Vesper for laptops (desktop/), ShowBox's pages are read with your pass by the app (see desktop/main.js);
   // a "verify you're human" page is handed on as it is, so the reader sees it's ShowBox's check
+  // ShowBox with your own "I'm human" pass: from the laptop app (desktop/, window.VesperDesktop) or the Chrome/Edge
+  // helper (extension/, which marks the page and answers through window messages). window.VesperPass is either one.
+  if (!window.VesperDesktop && document.documentElement.getAttribute("data-vesper-ext")) (function () {
+    var n = 0, cbs = {};
+    window.addEventListener("message", function (e) { if (e.source !== window || !e.data || e.data.vesperExtReply == null) return;
+      var f = cbs[e.data.vesperExtReply]; delete cbs[e.data.vesperExtReply]; if (f) f(e.data.result); });
+    function ask(op, url, name, body) { return new Promise(function (ok) { var id = ++n; cbs[id] = ok; window.postMessage({ vesperExt: 1, id: id, op: op, url: url, name: name, body: body }, location.origin); }); }
+    window.VesperExt = { siteGet: function (u) { return ask("get", u); }, siteCheck: function (u, nm) { return ask("check", u, nm).then(function (r) { return !!r; }); },
+      jw: function (body) { return ask("jw", "https://apis.justwatch.com/graphql", "", body); } };
+  })();
+  window.VesperPass = window.VesperDesktop || window.VesperExt || null;
   function isWall(st, t) { return (st === 403 || st === 503) && /just a moment|challenge-platform|cf-chl|turnstile|attention required|security verification/i.test(t || ""); }
   function get(url, done, tries) {
-    if (window.VesperDesktop && VesperDesktop.siteGet && /(^|\.)showbox\.media$/i.test(hostOf(url))) {
-      return VesperDesktop.siteGet(url).then(function (r) { r = r || {}; var st = r.status | 0, t = r.text;
+    if (window.VesperPass && VesperPass.siteGet && /(^|\.)showbox\.media$/i.test(hostOf(url))) {
+      return VesperPass.siteGet(url).then(function (r) { r = r || {}; var st = r.status | 0, t = r.text;
         if (t == null || !st) return done(null, 0, url); if (st >= 400 && !isWall(st, t)) return done(null, st, url); done(t, st, r.url || url); }, function () { done(null, 0, url); });
     }
     var x = new XMLHttpRequest(); x.open("GET", url, true); x.withCredentials = false; x.timeout = 25000;
