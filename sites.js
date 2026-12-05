@@ -30,7 +30,7 @@
   function boot() {
     var h = C.home;
     if (!h || Date.now() - h.at > 6 * 3600000) setTimeout(function () {
-      SR.read(SITE.url, "home", function look(err, r) { if (err === "check" && needPass(function () { SR.read(SITE.url, "home", look); })) return; if (err || !r) return;
+      SR.read(SITE.url, "home", function look(err, r) { if (err || !r) return;
         C.home = { at: Date.now(), rows: r.rows.map(function (x) { return { title: x.title, items: x.items.map(slim) }; }), nav: r.nav.map(function (n) { return { title: n.title, url: n.url }; }) };
         saveLater(); more(true); });
     }, 4000); else setTimeout(more, 6000);
@@ -121,9 +121,14 @@
   //  e.g. its "verify you're human" check, which web pages can't pass; then nothing is remembered and a link is offered)
   var DOWN = 0; function down() { return Date.now() - DOWN < 10 * 60000; }
   var PQ = null;
+  // ShowBox's "I'm human" window: only when you search or play (never by itself), at most once every 3 minutes —
+  // if ShowBox still says no right after you passed it, Vesper stops asking for a while instead of reopening it
+  var LASTCHK = 0;
   function needPass(then) { if (!(window.VesperPass && VesperPass.siteCheck)) return false;
-    if (PQ) { if (then) PQ.push(then); return true; } PQ = then ? [then] : [];
-    VesperPass.siteCheck(SITE.url, "ShowBox").then(function (ok) { var q = PQ || []; PQ = null; if (!ok) return; DOWN = 0; q.forEach(function (f) { try { f(); } catch (e) {} }); }, function () { PQ = null; });
+    if (PQ) { if (then) PQ.push(then); return true; }
+    if (Date.now() - LASTCHK < 3 * 60000) { DOWN = Date.now(); return false; }
+    LASTCHK = Date.now(); PQ = then ? [then] : [];
+    VesperPass.siteCheck(SITE.url, "ShowBox").then(function (ok) { var q = PQ || []; PQ = null; if (!ok) { DOWN = Date.now(); return; } DOWN = 0; q.forEach(function (f) { try { f(); } catch (e) {} }); }, function () { PQ = null; });
     return true; }
   function sbSearch(q, qn, cb) { if (down()) return setTimeout(function () { cb([], true); }, 0);
     SR.search(SITE, q, function (err, list) { list = list || [];

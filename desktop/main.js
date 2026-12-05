@@ -80,9 +80,40 @@ function siteCheck(url, name) {
   return checking;
 }
 
-ipcMain.handle("site-get", (e, url) => {
+// When ShowBox turns away the quick read (its "just a moment" page), the page itself is opened in a hidden ShowBox
+// window, exactly like you visiting it: ShowBox's automatic check usually finishes there by itself (and then the quick
+// reads work again). Pages are opened one at a time.
+const nav = { w: null, chain: Promise.resolve(), close: null };
+function walled(r) { return r && (r.status === 403 || r.status === 503) && /just a moment|challenge-platform|cf-chl|turnstile|attention required|security verification/i.test(r.text || ""); }
+function navGet(url) {
+  const run = () => new Promise((resolve) => {
+    if (!nav.w || nav.w.isDestroyed()) nav.w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+    const wc = nav.w.webContents; let code = 0, t = null, fin = false;
+    const end = Date.now() + 20000;
+    const onNav = (e, u, c) => { if (c) code = c; };
+    const done = (r) => { if (fin) return; fin = true; clearInterval(t); try { wc.removeListener("did-navigate", onNav); } catch (x) {} resolve(r); };
+    wc.on("did-navigate", onNav);
+    wc.loadURL(url).catch(() => {});
+    t = setInterval(() => {
+      if (!nav.w || nav.w.isDestroyed()) return done({ status: 0, url, text: null });
+      if (Date.now() > end + 4000) return done({ status: 0, url, text: null });
+      wc.executeJavaScript("(function(){var b=document.body,h=document.documentElement,x=(document.title||'')+' '+((b&&b.innerText)||'').slice(0,500),"
+        + "j=/json|plain/.test(document.contentType||'');return{ready:document.readyState,url:location.href,"
+        + "wall:" + WALL.toString() + ".test(x)||!!document.querySelector('#challenge-form,.cf-turnstile,#cf-chl-widget,[name=cf-turnstile-response]'),"
+        + "text:j?((b&&b.innerText)||''):(h?h.outerHTML:'')};})()", true)
+        .then((r) => { if (!r || r.ready !== "complete" || r.url === "about:blank") return;
+          if (!r.wall) done({ status: code || 200, url: r.url, text: r.text });
+          else if (Date.now() > end) done({ status: 403, url: r.url, text: r.text }); }, () => {});
+    }, 700);
+  });
+  const p = nav.chain.then(run, run); nav.chain = p.catch(() => {});
+  clearTimeout(nav.close); nav.close = setTimeout(() => { if (nav.w && !nav.w.isDestroyed()) nav.w.destroy(); nav.w = null; }, 120000);
+  return p;
+}
+ipcMain.handle("site-get", async (e, url) => {
   if (!fromVesper(e) || typeof url !== "string" || !/^https:\/\//.test(url) || !PASS_HOSTS.test(hostOf(url))) return { status: 0, url, text: null };
-  return readerGet(url);
+  const r = await readerGet(url);
+  return walled(r) ? navGet(url) : r;
 });
 // episode lists: JustWatch answers websites with "no"; the app asks it directly
 ipcMain.handle("jw", async (e, body) => {
@@ -111,6 +142,7 @@ async function fb(p, method, body) {
   } catch (e) { return { status: 0, text: null }; }
 }
 async function fbUser() { const r = await fb("/console/user_info"); try { const j = JSON.parse(r.text); return j && j.code === 1 && j.user ? j.user : null; } catch (e) { return null; } }
+const FF_UA = "Mozilla/5.0 (" + (process.platform === "darwin" ? "Macintosh; Intel Mac OS X 10.15" : "Windows NT 10.0; Win64; x64") + "; rv:140.0) Gecko/20100101 Firefox/140.0";
 let signing = null;
 async function fbSignIn() {
   if (await fbUser()) return true;
@@ -118,6 +150,12 @@ async function fbSignIn() {
   signing = new Promise((resolve) => {
     const w = new BrowserWindow({ parent: win || undefined, width: 520, height: 720, title: "Sign in to FebBox", autoHideMenuBar: true, backgroundColor: "#ffffff",
       webPreferences: { sandbox: true, contextIsolation: true } });
+    // "Sign in with Google": Google turns away sign-ins inside apps that look like an embedded Chrome, so the FebBox
+    // sign-in window and its Google pop-up present themselves as Firefox (FebBox doesn't mind)
+    w.webContents.setUserAgent(FF_UA);
+    w.webContents.setWindowOpenHandler(({ url }) => /^https:\/\//.test(url) ? { action: "allow", createWindow: (o) => {
+      const c = new BrowserWindow({ ...o, parent: w, width: 500, height: 680, autoHideMenuBar: true, backgroundColor: "#ffffff", webPreferences: { ...(o.webPreferences || {}), sandbox: true, contextIsolation: true } });
+      c.webContents.setUserAgent(FF_UA); return c.webContents; } } : { action: "deny" });
     let done = false;
     const finish = (ok) => { if (done) return; done = true; clearInterval(t); if (!w.isDestroyed()) w.destroy(); signing = null; resolve(ok); };
     const t = setInterval(async () => { if (await fbUser()) finish(true); }, 2000);
