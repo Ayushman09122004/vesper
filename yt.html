@@ -15,13 +15,14 @@
   var q=new URLSearchParams(location.search),id=q.get("v")||"",start=+q.get("t")||0,muted=q.get("m")==="1",warm=q.get("warm")==="1",P=null,state=-1,pend=null;
   // ?warm=1: the player is made with no video and waits; Vesper then sends {cmd:"load",v,t,m} for each trailer, so the Fire TV
   // skips YouTube's player start-up (several seconds there) on every click
+  // (a loaded trailer is "ready" only once YouTube knows its title: Vesper skips trailers titled in another script)
   function readyNow(){var vd={};try{vd=P.getVideoData()||{};}catch(x){}post({ev:"ready",d:P.getDuration(),title:vd.title||"",caps:{tl:1,fast:1,load:1}});}
   function post(o){o.vt=1;try{parent.postMessage(o,"*");}catch(e){}}
   window.onYouTubeIframeAPIReady=function(){
     P=new YT.Player("p",{width:"100%",height:"100%",videoId:id,host:"https://www.youtube-nocookie.com",
       playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,start:start,mute:muted?1:0,cc_load_policy:0,hl:"en",cc_lang_pref:"en",origin:location.origin},
       events:{onReady:function(e){if(warm&&!id){post({ev:"warm"});return;}if(muted)e.target.mute();e.target.playVideo();readyNow();},
-        onStateChange:function(e){state=e.data;if(pend&&(e.data===1||e.data===3||e.data===-1)){var vd={};try{vd=P.getVideoData()||{};}catch(x){}if(vd.video_id===pend){pend=null;readyNow();}}post({ev:"state",s:e.data,t:P.getCurrentTime(),d:P.getDuration()});if(e.data===1)listCaptions();},
+        onStateChange:function(e){state=e.data;if(pend&&(e.data===1||e.data===3)){var vd={};try{vd=P.getVideoData()||{};}catch(x){}if(vd.video_id===pend&&vd.title){pend=null;readyNow();}}post({ev:"state",s:e.data,t:P.getCurrentTime(),d:P.getDuration()});if(e.data===1)listCaptions();},
         onApiChange:function(){tracks();},
         onError:function(e){post({ev:"error",code:e.data});}}});};
   window.addEventListener("message",function(e){var m=e.data||{};if(!P||!m.cmd)return;
