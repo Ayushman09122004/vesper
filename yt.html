@@ -46,7 +46,7 @@
     var k=JSON.stringify(l);if(force||k!==sent){sent=k;post({ev:"tracks",list:l,rates:P.getAvailablePlaybackRates?P.getAvailablePlaybackRates():[]});}}catch(e){}}
   // the time: 4× a second while playing, once a second otherwise
   var last=0;setInterval(function(){if(!P||!P.getCurrentTime)return;var now=Date.now();if(state!==1&&now-last<1000)return;last=now;
-    post({ev:"time",t:P.getCurrentTime(),d:P.getDuration(),b:state===3?1:0});},250);
+    post({ev:"time",t:P.getCurrentTime(),d:P.getDuration(),b:state===3?1:0,mu:P.isMuted&&P.isMuted()?1:0});},250);
 })();
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
