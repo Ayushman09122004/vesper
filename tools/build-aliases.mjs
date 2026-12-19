@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// Other names for Vesper's titles, from TMDB, so search finds a title by any name people use:
+// "Shingeki no Kyojin" → Attack on Titan, "La casa de papel" → Money Heist, "Kimetsu no Yaiba" → Demon Slayer.
+// Only names in Latin letters are kept (what you can type on the TV keyboard), up to 8 per title.
+// Incremental: titles already looked up (in the previous aliases.json) are kept; new ones are asked for, at most
+// MAX per run, so the first full pass spreads over a few runs.
+//   TMDB_KEY=<v3 key> node tools/build-aliases.mjs <catalog.json> [worldwide.json] [old aliases.json] [out=aliases.json]
+// Output (v1): { v, generated, a: { titleId: ["other name", …] }, t: { titleId: [youtubeKey, …] } }  (official trailers)   (titles with no other names: [] so they aren't asked again)
+import fs from "node:fs";
+
+const KEY = process.env.TMDB_KEY;
+if (!KEY) { console.error("TMDB_KEY is not set"); process.exit(1); }
+const [CAT, WW, OLD, OUT = "aliases.json"] = process.argv.slice(2);
+const MAX = +(process.env.ALIAS_MAX || 4000);
+const API = "https://api.themoviedb.org/3";
+const read = (f) => { try { return f && fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; } catch { return null; } };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function tmdb(path, q = {}) {
+  const url = API + path + "?" + new URLSearchParams({ api_key: KEY, ...q });
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (r.status === 429) { await sleep(1500 * (i + 1)); continue; }
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } catch (e) { if (i === 3) return undefined; await sleep(800 * (i + 1)); }
+  }
+}
+async function pool(items, n, fn) {
+  let next = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (next < items.length) { const i = next++; await fn(items[i], i); } }));
+}
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const latin = (s) => /^[\u0000-ɏḀ-ỿ -⁯\s]+$/.test(s);
+
+// official YouTube trailers first (then teasers), English/Korean first, newest first; up to 3 keys
+function trailers(d) {
+  const v = ((d && d.videos && d.videos.results) || []).filter((x) => x.site === "YouTube" && /^(Trailer|Teaser)$/.test(x.type) && /^[\w-]{11}$/.test(x.key));
+  v.sort((a, b) => (b.type === "Trailer") - (a.type === "Trailer") || (b.official === true) - (a.official === true) ||
+    (/^(en|ko)$/.test(b.iso_639_1)) - (/^(en|ko)$/.test(a.iso_639_1)) || String(b.published_at || "").localeCompare(String(a.published_at || "")));
+  return [...new Set(v.map((x) => x.key))].slice(0, 3);
+}
+const cat = read(CAT), ww = read(WW), old = read(OLD);
+if (!cat || !cat.titles) { console.error("no catalog:", CAT); process.exit(1); }
+const A = (old && old.v === 1 && old.a) || {}, V = (old && old.v === 1 && old.t) || {};   // other names · official trailers (YouTube keys)
+// what to look up: catalog titles (by IMDb id) and worldwide titles (TMDB id known)
+const todo = [];
+for (const t of cat.titles) if ((!A[t.id] || !V[t.id]) && t.imdb_id) todo.push({ id: t.id, imdb: t.imdb_id, title: t.title, otitle: t.otitle, tv: t.type === "SHOW" });
+for (const t of (ww && ww.titles) || []) if ((!A[t.id] || !V[t.id]) && t.tmdb) todo.push({ id: t.id, tmdb: t.tmdb, title: t.title, otitle: t.otitle, tv: t.type === "SHOW" });
+// most popular first, so the first runs cover what people search for most
+const pop = {}; for (const t of cat.titles) pop[t.id] = t.pop || 0; for (const t of (ww && ww.titles) || []) pop[t.id] = t.pop || 0;
+todo.sort((a, b) => (pop[b.id] || 0) - (pop[a.id] || 0));
+const batch = todo.slice(0, MAX);
+console.log("known:", Object.keys(A).length, "to look up:", todo.length, "this run:", batch.length);
+
+let found = 0, failed = 0;
+await pool(batch, 8, async (x) => {
+  let id = x.tmdb, tv = x.tv, orig = null;
+  if (!id) {
+    const f = await tmdb("/find/" + x.imdb, { external_source: "imdb_id" });
+    if (f === undefined) { failed++; return; }                    // network trouble: try again next run
+    const r = f && ((tv ? f.tv_results : f.movie_results)[0] || f.tv_results[0] || f.movie_results[0]);
+    if (!r) { A[x.id] = []; V[x.id] = []; return; }
+    id = r.id; tv = !!r.name && !r.title; orig = r.original_name || r.original_title;
+  }
+  const d = await tmdb((tv ? "/tv/" : "/movie/") + id, { append_to_response: "alternative_titles,videos", include_video_language: "en,ko,null" });
+  if (d === undefined) { failed++; return; }
+  const j = d && d.alternative_titles; orig = orig || (d && (d.original_name || d.original_title));
+  V[x.id] = trailers(d);
+  const names = [orig].concat(((j && (j.results || j.titles)) || []).map((r) => r.title));
+  const seen = new Set([norm(x.title), norm(x.otitle)]), out = [];
+  for (const n of names) {
+    if (!n || !latin(n) || n.length > 70) continue;
+    const k = norm(n); if (!k || k.length < 2 || seen.has(k)) continue;
+    seen.add(k); out.push(n.trim());
+    if (out.length >= 8) break;
+  }
+  A[x.id] = out; if (out.length) found++;
+});
+
+// drop titles that left both lists, so the file doesn't grow forever
+const live = new Set(cat.titles.map((t) => t.id).concat(((ww && ww.titles) || []).map((t) => t.id)));
+for (const k of Object.keys(A)) if (!live.has(k)) delete A[k];
+for (const k of Object.keys(V)) if (!live.has(k)) delete V[k];
+fs.writeFileSync(OUT, JSON.stringify({ v: 1, generated: new Date().toISOString(), a: A, t: V }));
+console.log("wrote", OUT, Object.keys(A).length, "titles,", Object.values(A).filter((l) => l.length).length, "with other names;",
+  "this run found names for", found, "| network failures", failed, "|", (fs.statSync(OUT).size / 1024).toFixed(0), "KB");

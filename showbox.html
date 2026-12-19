@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Send to Vesper</title>
+<meta name="theme-color" content="#0a0a10">
+<style>
+  :root{--bg:#0a0a10;--card:#15141d;--text:#ece7df;--dim:#a8a3b3;--acc:#f3a46b;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+  main{max-width:640px;margin:0 auto;padding:28px 16px 60px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px;}
+  p.lead{color:var(--dim);margin:0 0 22px;}
+  .card{background:var(--card);border-radius:16px;padding:18px;margin:0 0 16px;}
+  .card h2{font-size:17px;margin:0 0 10px;}
+  ol{margin:0;padding-left:20px;} li{margin:0 0 8px;}
+  a.bm{display:inline-block;margin:6px 0 4px;padding:12px 18px;border-radius:12px;background:var(--acc);color:#1b120b;font-weight:700;text-decoration:none;}
+  button{font:inherit;font-weight:700;padding:12px 18px;border:0;border-radius:12px;background:var(--acc);color:#1b120b;cursor:pointer;}
+  .ok{color:#9fd6b0;font-size:14px;margin-left:10px;}
+  textarea{width:100%;height:84px;margin-top:10px;border-radius:10px;border:1px solid #2a2836;background:#0e0d14;color:var(--dim);font:12px/1.4 ui-monospace,Menlo,monospace;padding:8px;}
+  .back{color:var(--acc);text-decoration:none;font-weight:600;}
+  small{color:var(--dim);}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">&larr; Vesper</a>
+  <h1>Send to Vesper</h1>
+  <p class="lead">ShowBox now asks every visitor to prove they're human, and a web page like Vesper can't do that for you. With this button you pass the check yourself on ShowBox, then send what you see there into Vesper.</p>
+
+  <div class="card">
+    <h2>On a laptop? Use the app instead</h2>
+    <p style="margin:0">The <a class="back" href="download.html">Vesper app for Windows and Mac</a> has ShowBox built in: one quick check, once, and its rows, search and Play with FebBox just work. This button is for iPhone and other browsers.</p>
+  </div>
+
+  <div class="card">
+    <h2>What it does on a ShowBox page</h2>
+    <ol>
+      <li><b>Search results or ShowBox's home page:</b> brings those titles into Vesper (search results land in Vesper's search, the home page becomes your "On ShowBox" row).</li>
+      <li><b>A film or series page:</b> goes straight to its FebBox copy.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Computer (Chrome, Edge, Safari, Firefox)</h2>
+    <ol>
+      <li>Show your bookmarks bar (Ctrl+Shift+B, or ⌘⇧B on a Mac).</li>
+      <li>Drag this button onto the bar: <br><a class="bm" id="bm" href="#">Send to Vesper</a></li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>iPhone / iPad (Safari)</h2>
+    <ol>
+      <li>Tap <button id="copy">Copy the button's code</button><span class="ok" id="ok"></span></li>
+      <li>Bookmark this page (Share → Add Bookmark), then open Bookmarks → Edit → this bookmark.</li>
+      <li>Rename it <b>Send to Vesper</b>, clear the address and paste the code. Save.</li>
+    </ol>
+    <textarea id="code" readonly aria-label="Button code"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>Using it</h2>
+    <ol>
+      <li>In Vesper, search as usual. While ShowBox is checking visitors, its row offers <b>Search on ShowBox ↗</b>.</li>
+      <li>Pass ShowBox's check in that tab, then open your bookmarks and tap <b>Send to Vesper</b>.</li>
+      <li>Play with FebBox in Vesper opens the title on ShowBox the same way: tap Send to Vesper there to jump to FebBox.</li>
+    </ol>
+    <small>The button only reads the ShowBox page you have open; nothing is sent anywhere except back to Vesper in your own browser.</small>
+  </div>
+</main>
+
+<script type="text/plain" id="src">
+(function () {
+  var V = "https://ayushman09122004.github.io/vesper/";
+  if (!/showbox\./i.test(location.hostname)) { alert("Open this on a ShowBox page"); return; }
+  var h = document.documentElement.outerHTML, o = location.origin;
+  function abs(u) { return /^https?:/.test(u) ? u : u.charAt(0) === "/" ? (u.charAt(1) === "/" ? "https:" + u : o + u) : o + "/" + u; }
+  var SH = /febbox\.com\\?\/(?:share|s)\\?\/([A-Za-z0-9_\-]+)/i;
+  function feb(k) { location.href = "https://www.febbox.com/share/" + k; }
+  if (/\/(movie|tv)\/[^\/]+/.test(location.pathname)) {
+    var k = SH.exec(h); if (k) return feb(k[1]);
+    var m = /url\s*:\s*['"]([^'"]*(?:share|febbox|feb)[^'"]*)['"][\s\S]{0,300}?data\s*:\s*(\{[^}]*\})/i.exec(h);
+    if (m) {
+      var q = [], kv = /['"]?(\w+)['"]?\s*:\s*['"]?([\w.\-]+)['"]?/g, x;
+      while ((x = kv.exec(m[2]))) q.push(encodeURIComponent(x[1]) + "=" + encodeURIComponent(x[2]));
+      fetch(abs(m[1]) + (m[1].indexOf("?") >= 0 ? "&" : "?") + q.join("&"), { credentials: "include", headers: { "X-Requested-With": "XMLHttpRequest" } })
+        .then(function (r) { return r.text(); })
+        .then(function (t) { var k2 = SH.exec(t); if (k2) feb(k2[1]); else alert("ShowBox has no FebBox copy of this right now"); })
+        .catch(function () { alert("ShowBox didn't answer — try again"); });
+      return;
+    }
+  }
+  var out = [], seen = {}, re = /<a\b[^>]*?href="([^"#]+)"[^>]*?>/gi, a;
+  while ((a = re.exec(h)) && out.length < 80) {
+    var tm = /\btitle="([^"]{2,140})"/i.exec(a[0]); if (!tm) continue;
+    var u = abs(a[1].replace(/&amp;/g, "&")); if (seen[u] || u.indexOf(o) !== 0 || !/\/(movie|tv)\/[^\/?#]+/.test(u)) continue;
+    var seg = h.slice(Math.max(0, a.index - 700), a.index + 900), im = /<img\b[^>]*?(?:data-src|data-original|src)="([^"]+)"[^>]*>/gi, b = "", mm;
+    while ((mm = im.exec(seg))) { if (!/logo|icon|avatar|sprite|default_cover|data:/i.test(mm[1])) { b = mm[1]; if (mm.index >= 700) break; } }
+    if (!b) continue; seen[u] = 1;
+    out.push({ url: u, title: tm[1].replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').trim(), img: abs(b.replace(/&amp;/g, "&")), meta: (/\b(19|20)\d\d\b/.exec(u) || [""])[0] });
+  }
+  if (!out.length) { alert("No titles on this page to send"); return; }
+  var sp = new URLSearchParams(location.search), sq = sp.get("keyword") || sp.get("q") || sp.get("s") || "";
+  location.href = V + "#sb=" + encodeURIComponent(JSON.stringify({ q: sq, items: out }));
+})();
+</script>
+<script>
+  (function () {
+    var code = document.getElementById("src").textContent.replace(/^\s+|\s+$/g, "");
+    var url = "javascript:" + encodeURIComponent(code);
+    document.getElementById("bm").href = url;
+    document.getElementById("bm").addEventListener("click", function (e) { e.preventDefault(); alert("Drag this button to your bookmarks bar, then tap it on a ShowBox page."); });
+    document.getElementById("code").value = url;
+    document.getElementById("copy").addEventListener("click", function () {
+      var ok = document.getElementById("ok");
+      function done() { ok.textContent = "Copied"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { sel(); });
+      else sel();
+      function sel() { var t = document.getElementById("code"); t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch (e) { ok.textContent = "Select the text below and copy it"; } }
+    });
+  })();
+</script>
+</body>
+</html>
