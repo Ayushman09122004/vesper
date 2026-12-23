@@ -4,7 +4,7 @@
 // Only names in Latin letters are kept (what you can type on the TV keyboard), up to 8 per title.
 // Incremental: titles already looked up (in the previous aliases.json) are kept; new ones are asked for, at most
 // MAX per run, so the first full pass spreads over a few runs.
-//   TMDB_KEY=<v3 key> node tools/build-aliases.mjs <catalog.json> [worldwide.json] [old aliases.json] [out=aliases.json]
+//   TMDB_KEY=<v3 key> node tools/build-aliases.mjs <catalog.json> [worldwide.json,famous.json] [old aliases.json] [out=aliases.json]
 // Output (v1): { v, generated, a: { titleId: ["other name", …] }, t: { titleId: [youtubeKey, …] } }  (official trailers)   (titles with no other names: [] so they aren't asked again)
 import fs from "node:fs";
 
@@ -42,7 +42,7 @@ function trailers(d) {
     (/^(en|ko)$/.test(b.iso_639_1)) - (/^(en|ko)$/.test(a.iso_639_1)) || String(b.published_at || "").localeCompare(String(a.published_at || "")));
   return [...new Set(v.map((x) => x.key))].slice(0, 3);
 }
-const cat = read(CAT), ww = read(WW), old = read(OLD);
+const cat = read(CAT), ww = { titles: String(WW || "").split(",").flatMap((f) => (read(f) || {}).titles || []) }, old = read(OLD);
 if (!cat || !cat.titles) { console.error("no catalog:", CAT); process.exit(1); }
 const A = (old && old.v === 1 && old.a) || {}, V = (old && old.v === 1 && old.t) || {};   // other names · official trailers (YouTube keys)
 // what to look up: catalog titles (by IMDb id) and worldwide titles (TMDB id known)

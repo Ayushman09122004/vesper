@@ -8,7 +8,7 @@ on:
     - cron: "15 13 * * *"    # 18:45 India
   push:
     branches: [main]
-    paths: [tools/build-worldwide.mjs, tools/build-korean.mjs, .github/workflows/worldwide.yml]
+    paths: [tools/build-worldwide.mjs, tools/build-korean.mjs, tools/build-famous.mjs, .github/workflows/worldwide.yml]
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -30,13 +30,21 @@ jobs:
         env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
         continue-on-error: true
         run: node tools/build-korean.mjs .new/korean.json
+      - name: Famous films and series your apps do not have (incremental; Attack on Titan, How I Met Your Mother…)
+        env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
+        continue-on-error: true
+        run: |
+          git fetch -q origin gh-pages 2>/dev/null || true
+          for f in catalog.json catalog-more.json famous.json; do git cat-file -e FETCH_HEAD:$f 2>/dev/null && git archive FETCH_HEAD $f | tar -x -C .new --transform "s|^|old-|"; done; true
+          node tools/build-famous.mjs .new/famous.json .new/old-catalog.json .new/old-catalog-more.json .new/old-famous.json || rm -f .new/famous.json
+          rm -f .new/old-*
       - name: Other names for search (incremental; keeps what's already known)
         env: { TMDB_KEY: "${{ secrets.TMDB_KEY }}" }
         continue-on-error: true
         run: |
           git fetch -q origin gh-pages 2>/dev/null || true
           for f in catalog.json aliases.json; do git cat-file -e FETCH_HEAD:$f 2>/dev/null && git archive FETCH_HEAD $f | tar -x -C .new --transform "s|^|old-|"; done; true
-          node tools/build-aliases.mjs .new/old-catalog.json .new/worldwide.json .new/old-aliases.json .new/aliases.json
+          node tools/build-aliases.mjs .new/old-catalog.json .new/worldwide.json,.new/famous.json .new/old-aliases.json .new/aliases.json
           rm -f .new/old-*
       - name: Publish
         run: bash tools/deploy-site.sh .new
