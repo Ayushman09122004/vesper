@@ -3,33 +3,41 @@
 <meta name="referrer" content="strict-origin-when-cross-origin"><title>Vesper trailer</title>
 <link rel="preconnect" href="https://www.youtube-nocookie.com"><link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://i.ytimg.com">
-<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}#p{position:absolute;left:0;top:0;width:100%;height:100%}</style></head>
-<body><div id="p"></div>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}#p{position:absolute;left:0;top:0;width:100%;height:100%;border:0}</style></head>
+<body>
 <script>
 // Vesper's TV app is a local file, which YouTube won't play inside. This page lives on a real address and holds the
-// official YouTube player for it; the TV talks to it with postMessage (play / pause / mute / unmute / seek / subtitles / speed) and hears back its state.
-// v2: YouTube's privacy-mode player (youtube-nocookie: no personalised ads), the time 4× a second while playing (a smooth
-// progress bar), "buffering" told to Vesper, and subtitles translated into English when a trailer only has its own
-// language's captions (cmd "cc" with tl:"en"). Vesper knows a page can do this from ready's caps.
+// official YouTube player for it; the TV talks to it with postMessage (play / pause / mute / unmute / seek / subtitles / speed)
+// and hears back its state. YouTube's privacy-mode player (youtube-nocookie: no personalised ads); the time 4× a second
+// while playing; "buffering"; subtitles translated into English when a trailer only has its own language's captions (cmd
+// "cc" with tl:"en"). Vesper knows a page can do this from ready's caps.
+// v3: the player is part of the page from the start (it loads side by side with YouTube's control script), one player can
+// be given trailer after trailer ({cmd:"load",v,t,m}: about a second instead of a whole new player's start-up, which takes
+// a Fire TV 5 s), and "ready" and the state are also looked up, because YouTube doesn't always announce them after a load.
 (function(){
-  var q=new URLSearchParams(location.search),id=q.get("v")||"",start=+q.get("t")||0,muted=q.get("m")==="1",warm=q.get("warm")==="1",P=null,state=-1,pend=null;
-  // ?warm=1: the player is made with no video and waits; Vesper then sends {cmd:"load",v,t,m} for each trailer, so the Fire TV
-  // skips YouTube's player start-up (several seconds there) on every click
-  // (a loaded trailer is "ready" only once YouTube knows its title: Vesper skips trailers titled in another script)
-  function readyNow(){var vd={};try{vd=P.getVideoData()||{};}catch(x){}post({ev:"ready",d:P.getDuration(),title:vd.title||"",caps:{tl:1,fast:1,load:1}});}
+  var q=new URLSearchParams(location.search),id=(q.get("v")||"").replace(/[^\w-]/g,""),start=Math.floor(+q.get("t")||0),muted=q.get("m")==="1",warm=q.get("warm")==="1",P=null,state=-1,pend=null,up=false;
   function post(o){o.vt=1;try{parent.postMessage(o,"*");}catch(e){}}
+  post({ev:"boot",page:3});
+  // (?warm=1: a player without a video yet, waiting for its first "load")
+  var f=document.createElement("iframe");f.id="p";f.allow="autoplay; encrypted-media";f.setAttribute("tabindex","-1");
+  f.src="https://www.youtube-nocookie.com/embed/"+id+"?"+new URLSearchParams({enablejsapi:1,origin:location.origin,autoplay:id?1:0,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,start:start,mute:muted?1:0,cc_load_policy:0,hl:"en",cc_lang_pref:"en"});
+  document.body.appendChild(f);
+  // (a loaded trailer is "ready" only once YouTube knows its title: Vesper skips trailers titled in another script)
+  function data(){try{return P.getVideoData()||{};}catch(x){return {};}}
+  function readyNow(){post({ev:"ready",d:P.getDuration()||0,title:data().title||"",v:data().video_id||"",caps:{tl:1,fast:1,load:1}});}
+  function settled(){if(!pend)return;var d=data();if(d.video_id===pend&&d.title&&P.getDuration()>0){pend=null;readyNow();}}
+  function said(s){if(s===state)return;state=s;post({ev:"state",s:s,t:P.getCurrentTime()||0,d:P.getDuration()||0});if(s===1)listCaptions();}
   window.onYouTubeIframeAPIReady=function(){
-    P=new YT.Player("p",{width:"100%",height:"100%",videoId:id,host:"https://www.youtube-nocookie.com",
-      playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,start:start,mute:muted?1:0,cc_load_policy:0,hl:"en",cc_lang_pref:"en",origin:location.origin},
-      events:{onReady:function(e){if(warm&&!id){post({ev:"warm"});return;}if(muted)e.target.mute();e.target.playVideo();readyNow();},
-        onStateChange:function(e){state=e.data;if(pend&&(e.data===1||e.data===3)){var vd={};try{vd=P.getVideoData()||{};}catch(x){}if(vd.video_id===pend&&vd.title){pend=null;readyNow();}}post({ev:"state",s:e.data,t:P.getCurrentTime(),d:P.getDuration()});if(e.data===1)listCaptions();},
-        onApiChange:function(){tracks();},
-        onError:function(e){post({ev:"error",code:e.data});}}});};
+    P=new YT.Player("p",{host:"https://www.youtube-nocookie.com",events:{
+      onReady:function(e){up=true;if(warm&&!id){post({ev:"warm"});return;}if(muted)e.target.mute();e.target.playVideo();readyNow();},
+      onStateChange:function(e){if(e.data===1||e.data===3)settled();said(e.data);},
+      onApiChange:function(){tracks();},
+      onError:function(e){pend=null;post({ev:"error",code:e.data,v:data().video_id||""});}}});};
   window.addEventListener("message",function(e){var m=e.data||{};if(!P||!m.cmd)return;
     try{if(m.cmd==="load"){listed=false;ccOn=false;sent="";try{P.setOption("captions","track",{});P.unloadModule("captions");}catch(x){}
-        if(m.m)P.mute();else{P.unMute();P.setVolume(100);}pend=m.v;P.loadVideoById({videoId:m.v,startSeconds:m.t||0});return;}
+        if(m.m)P.mute();else{P.unMute();P.setVolume(100);}state=-9;pend=m.v;P.loadVideoById({videoId:m.v,startSeconds:m.t||0});return;}
       if(m.cmd==="play")P.playVideo();else if(m.cmd==="pause")P.pauseVideo();else if(m.cmd==="mute")P.mute();
-      else if(m.cmd==="unmute"){P.unMute();P.setVolume(100);}else if(m.cmd==="stop")P.stopVideo();else if(m.cmd==="seek"){P.seekTo(m.t,true);post({ev:"time",t:m.t,d:P.getDuration()});}
+      else if(m.cmd==="unmute"){P.unMute();P.setVolume(100);}else if(m.cmd==="stop"){pend=null;P.stopVideo();}else if(m.cmd==="seek"){P.seekTo(m.t,true);post({ev:"time",t:m.t,d:P.getDuration()});}
       // subtitles: m.lang = a track's language code, or "" for off; m.tl = translate it into this language ("en");
       // m.size = -1 (small) … 3 (largest); speed: m.rate
       else if(m.cmd==="cc"){ccOn=!!m.lang;if(m.lang){P.loadModule("captions");var tr={languageCode:m.lang};if(m.tl)tr.translationLanguage={languageCode:m.tl,languageName:m.tl==="en"?"English":m.tl};
@@ -40,13 +48,14 @@
   // YouTube only lists a video's subtitle languages once its captions module is on: switch it on once (hidden again
   // right away unless subtitles were chosen), then tell Vesper the languages
   var listed=false,ccOn=false;
-  function listCaptions(){if(listed)return;listed=true;try{P.loadModule("captions");}catch(e){}
-    setTimeout(function(){tracks(true);if(!ccOn)try{P.setOption("captions","track",{});P.unloadModule("captions");}catch(e){}},1500);}
+  function listCaptions(){if(listed)return;listed=true;var v=data().video_id;try{P.loadModule("captions");}catch(e){}
+    setTimeout(function(){if(data().video_id!==v)return;tracks(true);if(!ccOn)try{P.setOption("captions","track",{});P.unloadModule("captions");}catch(e){}},1500);}
   // the trailer's subtitle languages, told to Vesper once YouTube knows them (and whenever asked)
-  var sent="";function tracks(force){try{var l=(P.getOption("captions","tracklist")||[]).map(function(x){return{c:x.languageCode,n:x.displayName||x.languageName||x.languageCode,a:x.kind==="asr"?1:0};});
+  var sent="";function tracks(force){if(pend)return;try{var l=(P.getOption("captions","tracklist")||[]).map(function(x){return{c:x.languageCode,n:x.displayName||x.languageName||x.languageCode,a:x.kind==="asr"?1:0};});
     var k=JSON.stringify(l);if(force||k!==sent){sent=k;post({ev:"tracks",list:l,rates:P.getAvailablePlaybackRates?P.getAvailablePlaybackRates():[]});}}catch(e){}}
-  // the time: 4× a second while playing, once a second otherwise
-  var last=0;setInterval(function(){if(!P||!P.getCurrentTime)return;var now=Date.now();if(state!==1&&now-last<1000)return;last=now;
+  // the time: 4× a second while playing, once a second otherwise (and what YouTube forgot to announce)
+  var last=0;setInterval(function(){if(!up||!P||!P.getCurrentTime)return;settled();var s=P.getPlayerState?P.getPlayerState():state;if(!pend&&s!=null&&s!==state)said(s);
+    var now=Date.now();if(pend||(state!==1&&now-last<1000))return;last=now;
     post({ev:"time",t:P.getCurrentTime(),d:P.getDuration(),b:state===3?1:0,mu:P.isMuted&&P.isMuted()?1:0});},250);
 })();
 </script>
