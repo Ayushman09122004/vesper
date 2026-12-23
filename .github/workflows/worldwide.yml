@@ -8,7 +8,7 @@ on:
     - cron: "15 13 * * *"    # 18:45 India
   push:
     branches: [main]
-    paths: [tools/build-worldwide.mjs, tools/build-korean.mjs, tools/build-famous.mjs, .github/workflows/worldwide.yml]
+    paths: [tools/build-worldwide.mjs, tools/build-korean.mjs, tools/build-famous.mjs, tools/build-aliases.mjs, tools/trl.mjs, .github/workflows/worldwide.yml]
   workflow_dispatch: {}
 permissions:
   contents: write
