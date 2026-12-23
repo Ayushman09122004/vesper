@@ -19,7 +19,7 @@
 (function(){
   var q=new URLSearchParams(location.search),id=(q.get("v")||"").replace(/[^\w-]/g,""),start=Math.floor(+q.get("t")||0),muted=q.get("m")==="1",warm=q.get("warm")==="1",P=null,state=-1,pend=null,up=false;
   function post(o){o.vt=1;try{parent.postMessage(o,"*");}catch(e){}}
-  post({ev:"boot",page:4});
+  post({ev:"boot",page:5});
   // (?warm=1: a player without a video yet, waiting for its first "load")
   var f=document.createElement("iframe");f.id="p";f.allow="autoplay; encrypted-media";f.setAttribute("tabindex","-1");
   f.src="https://www.youtube-nocookie.com/embed/"+id+"?"+new URLSearchParams({enablejsapi:1,origin:location.origin,autoplay:id?1:0,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,start:start,mute:muted?1:0,cc_load_policy:0,hl:"en",cc_lang_pref:"en"});
@@ -32,12 +32,12 @@
   function advert(s){if(s===1||s===0||s===2){began=true;odd=0;if(adv){adv=false;post({ev:"ad",on:0});}return;}
     if(s===3){began=true;if(!adv)odd=0;return;}
     if(s!==-1||!began)return;var t=P.getCurrentTime()||0;if(!odd){odd=Date.now();oddT=t;}
-    if(!adv&&(Date.now()-odd>900||Math.abs(t-oddT)>0.2)){adv=true;post({ev:"ad",on:1,v:data().video_id||""});}}
+    if(!adv&&(Date.now()-odd>450||Math.abs(t-oddT)>0.2)){adv=true;post({ev:"ad",on:1,v:data().video_id||""});}}
   function said(s){if(s===state)return;state=s;post({ev:"state",s:s,t:P.getCurrentTime()||0,d:P.getDuration()||0});if(s===1)listCaptions();}
   window.onYouTubeIframeAPIReady=function(){
     P=new YT.Player("p",{host:"https://www.youtube-nocookie.com",events:{
       onReady:function(e){up=true;if(warm&&!id){post({ev:"warm"});return;}if(muted)e.target.mute();e.target.playVideo();readyNow();},
-      onStateChange:function(e){if(e.data===1||e.data===3)settled();if(!pend)advert(e.data);said(e.data);},
+      onStateChange:function(e){if(e.data===3)began=true;if(e.data===1||e.data===3)settled();if(!pend)advert(e.data);said(e.data);},
       onApiChange:function(){tracks();},
       onError:function(e){pend=null;post({ev:"error",code:e.data,v:data().video_id||""});}}});};
   window.addEventListener("message",function(e){var m=e.data||{};if(!P||!m.cmd)return;
