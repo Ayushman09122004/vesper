@@ -8,6 +8,7 @@
 // plus lang (its original language). aw_oscar, aw_cannes, aw_venice, aw_berlin: "IMDb id|title|year", newest first.
 // Incremental: titles already in the old file are kept; a twentieth of them is refreshed on every run.
 import fs from "node:fs";
+import { trailers, vlang, TRV } from "./trl.mjs";
 
 const KEY = process.env.TMDB_KEY;
 if (!KEY) { console.error("TMDB_KEY is not set"); process.exit(1); }
@@ -102,19 +103,15 @@ console.log("looked at", asked, "well-known titles; not in Vesper yet:", want.si
 // ---- their details --------------------------------------------------------------------------------------------------------
 const GEN_M = { 28: "act", 12: "act", 16: "ani", 35: "cmy", 80: "crm", 99: "doc", 18: "drm", 10751: "fml", 14: "fnt", 36: "hst", 27: "hrr", 10402: "msc", 9648: "trl", 10749: "rma", 878: "scf", 10770: "drm", 53: "trl", 10752: "war", 37: "wsn" };
 const GEN_S = { 10759: "act", 16: "ani", 35: "cmy", 80: "crm", 99: "doc", 18: "drm", 10751: "fml", 10762: "fml", 9648: "trl", 10764: "rly", 10765: "scf", 10766: "drm", 10767: "rly", 10768: "war", 37: "wsn" };
-function trailers(d) {
-  const v = ((d.videos && d.videos.results) || []).filter((x) => x.site === "YouTube" && /^(Trailer|Teaser)$/.test(x.type) && /^[\w-]{11}$/.test(x.key));
-  v.sort((a, b) => (b.type === "Trailer") - (a.type === "Trailer") || (b.official === true) - (a.official === true) || (b.iso_639_1 === "en") - (a.iso_639_1 === "en"));
-  return [...new Set(v.map((x) => x.key))].slice(0, 2);
-}
 const votes = (n, m) => Math.round((n || 0) * (m ? 60 : 120));   // TMDB's count → about IMDb's (the catalog counts IMDb votes)
 const cut = (s, n) => { s = String(s || "").trim(); if (s.length <= n) return s; s = s.slice(0, n); return s.slice(0, s.lastIndexOf(" ")).replace(/[ ,;:.]+$/, "") + "…"; };
 const old = new Map(((load(OLD) || {}).titles || []).map((t) => [t.id, t])), turn = Math.floor(Date.now() / 432e5) % 20;   // twice a day: everything is new again after ten days
+const anew = (load(OLD) || {}).tv !== TRV;   // (the rules for choosing trailers changed)
 let fresh = 0;
 const titles = (await pool([...want.keys()], 10, async (id) => {
   const o = old.get(id), w = want.get(id), m = w.kind === "movie";
-  if (o && w.id % 20 !== turn) { if (w.votes) o.votes = votes(w.votes, m); if (w.lang) o.lang = w.lang; return o; }
-  const d = await tmdb((m ? "/movie/" : "/tv/") + w.id, { append_to_response: "external_ids,credits,videos", include_video_language: "en,null" });
+  if (o && !anew && w.id % 20 !== turn) { if (w.votes) o.votes = votes(w.votes, m); if (w.lang) o.lang = w.lang; return o; }
+  const d = await tmdb((m ? "/movie/" : "/tv/") + w.id, { append_to_response: "external_ids,credits,videos", include_video_language: vlang(w.lang) });
   if (!d) return o || null; fresh++;
   const gm = m ? GEN_M : GEN_S, date = (m ? d.release_date : d.first_air_date) || "";
   const t = {
@@ -152,8 +149,9 @@ const oldL = (load(OLD) || {}).lists || {};
 for (const k of Object.keys(PRIZES)) lists[k] = awards[k].length > 20 ? awards[k].map((x) => [x.imdb, x.name, x.y].join("|")) : oldL[k] || [];
 if (titles.length < 100) { console.error("too little came back:", titles.length); process.exit(1); }
 if (old.size && titles.length < old.size * 0.6) { console.error("far fewer than last time:", titles.length, "was", old.size); process.exit(1); }
-fs.writeFileSync(OUT, JSON.stringify({ v: 1, generated: new Date().toISOString(), source: "TMDB", lists, dates: {}, titles }));
+fs.writeFileSync(OUT, JSON.stringify({ v: 1, tv: TRV, generated: new Date().toISOString(), source: "TMDB", lists, dates: {}, titles }));
 console.log("wrote", OUT, titles.length, "titles (" + titles.filter((t) => t.type === "SHOW").length + " series),", titles.filter((t) => t.imdb).length, "with IMDb ratings,", (fs.statSync(OUT).size / 1024).toFixed(0), "KB");
 const by = {}; for (const t of titles) (by[t.lang] = by[t.lang] || [0, 0])[t.type === "SHOW" ? 1 : 0]++;
 console.log("by language (films/series):", Object.entries(by).sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]).slice(0, 40).map(([l, n]) => l + " " + n.join("/")).join(", "));
+console.log("trailers:", titles.filter((t) => t.trl).length, "of", titles.length, "| not English:", titles.filter((t) => t.lang !== "en" && t.trl).length, "of", titles.filter((t) => t.lang !== "en").length);
 console.log("best known:", titles.slice(0, 12).map((t) => t.title).join(", "));
