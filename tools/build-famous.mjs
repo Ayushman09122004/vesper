@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The world's best-known films and series that no Indian app has (Attack on Titan, How I Met Your Mother, Lost …), from
-// TMDB: the titles most people have rated, minus everything already in catalog.json and catalog-more.json. They play
+// The world's best-known films and series that no Indian app has (Attack on Titan, How I Met Your Mother, Lost …), and the
+// best of every film-making country (Korea, Japan, France, Spain, the Nordics, Türkiye, Iran, Thailand …), from TMDB:
+// the titles most people have rated, minus everything already in catalog.json and catalog-more.json. They play
 // through the free servers and FebBox; the apps treat this file like worldwide.json (titles the catalog knows are merged).
 //   TMDB_KEY=<v3 key> node tools/build-famous.mjs <out> [catalog.json] [catalog-more.json] [old famous.json]
 // Output (v1): { v, generated, lists: {fam_m, fam_s, fam_a}, dates: {}, titles: [title…] } — a title as in worldwide.json.
@@ -56,6 +57,18 @@ const SRC = [
   { kind: "movie", path: "/discover/movie", pages: 10, query: { with_original_language: "ja", sort_by: "vote_count.desc", "vote_count.gte": 150 } },
   { kind: "movie", path: "/discover/movie", pages: 8, query: { with_original_language: "te|ta|ml", sort_by: "vote_count.desc", "vote_count.gte": 40 } },
 ];
+// world cinema, by original language: [pages of films, pages of series, fewest ratings a film needs, a series needs]
+const LANDS = {
+  ko: [30, 25, 25, 6], ja: [30, 12, 60, 8], fr: [30, 8, 80, 12], es: [25, 15, 80, 20], it: [18, 5, 80, 10], de: [14, 7, 80, 12],
+  zh: [20, 12, 20, 4], cn: [20, 4, 30, 4], tr: [10, 12, 20, 5], th: [8, 8, 12, 4], fa: [8, 1, 12, 5], ru: [10, 5, 40, 10], pt: [10, 5, 40, 10],
+  sv: [6, 4, 40, 10], da: [6, 4, 40, 10], no: [5, 3, 30, 10], fi: [2, 2, 30, 8], is: [2, 1, 20, 8], pl: [6, 3, 40, 8], nl: [4, 3, 40, 8],
+  hu: [2, 1, 40, 8], cs: [3, 1, 40, 8], ro: [2, 1, 30, 8], el: [1, 1, 30, 8], sr: [2, 1, 30, 8], uk: [1, 1, 25, 8], he: [2, 2, 25, 8], ar: [3, 2, 20, 6],
+  id: [4, 1, 20, 5], vi: [2, 1, 12, 5], tl: [2, 1, 15, 5],
+};
+for (const [l, [mp, tp, mv, tv]] of Object.entries(LANDS)) {
+  SRC.push({ kind: "movie", path: "/discover/movie", pages: mp, world: 1, query: { with_original_language: l, sort_by: "vote_count.desc", "vote_count.gte": mv } });
+  SRC.push({ kind: "tv", path: "/discover/tv", pages: tp, world: 1, query: { with_original_language: l, sort_by: "vote_count.desc", "vote_count.gte": tv, without_genres: NOTV + (l === "ja" ? ",16" : "") } });
+}
 const want = new Map(); let asked = 0;
 const jobs = SRC.flatMap((s) => Array.from({ length: s.pages }, (_, i) => ({ s, page: i + 1 })));
 await pool(jobs, 10, async ({ s, page }) => {
@@ -63,9 +76,10 @@ await pool(jobs, 10, async ({ s, page }) => {
   for (const r of (j && j.results) || []) {
     asked++;
     if (r.adult || !r.poster_path || !r.backdrop_path) continue;
+    if (s.world && (r.vote_average || 0) < 6) continue;   // (the good ones)
     const m = s.kind === "movie", type = m ? "MOVIE" : "SHOW", year = +String((m ? r.release_date : r.first_air_date) || "").slice(0, 4) || 0;
     if ([m ? r.title : r.name, m ? r.original_title : r.original_name].some((n) => names.has(type + "|" + norm(n) + "|" + year))) continue;
-    want.set((m ? "wm" : "ws") + r.id, { kind: s.kind, id: r.id, votes: r.vote_count || 0 });
+    want.set((m ? "wm" : "ws") + r.id, { kind: s.kind, id: r.id, votes: r.vote_count || 0, lang: r.original_language || "" });
   }
 });
 console.log("looked at", asked, "well-known titles; not in Vesper yet:", want.size);
@@ -84,16 +98,16 @@ const old = new Map(((load(OLD) || {}).titles || []).map((t) => [t.id, t])), tur
 let fresh = 0;
 const titles = (await pool([...want.keys()], 10, async (id) => {
   const o = old.get(id), w = want.get(id), m = w.kind === "movie";
-  if (o && w.id % 20 !== turn) { if (w.votes) o.votes = votes(w.votes, m); return o; }
+  if (o && w.id % 20 !== turn) { if (w.votes) o.votes = votes(w.votes, m); if (w.lang) o.lang = w.lang; return o; }
   const d = await tmdb((m ? "/movie/" : "/tv/") + w.id, { append_to_response: "external_ids,credits,videos", include_video_language: "en,null" });
   if (!d) return o || null; fresh++;
   const gm = m ? GEN_M : GEN_S, date = (m ? d.release_date : d.first_air_date) || "";
   const t = {
-    id, tmdb: d.id, type: m ? "MOVIE" : "SHOW", title: m ? d.title : d.name, year: +date.slice(0, 4) || null, desc: cut(d.overview, 300),
+    id, tmdb: d.id, type: m ? "MOVIE" : "SHOW", title: m ? d.title : d.name, year: +date.slice(0, 4) || null, desc: cut(d.overview, 240),
     votes: votes(d.vote_count, m), pop: Math.round((d.popularity || 0) * 100) / 100, genres: [...new Set((d.genres || []).map((g) => gm[g.id]).filter(Boolean))].slice(0, 5),
     countries: (m ? (d.production_countries || []).map((c) => c.iso_3166_1) : d.origin_country || []).slice(0, 4),
     imdb_id: (d.external_ids && d.external_ids.imdb_id) || d.imdb_id || null, poster: d.poster_path ? IMG + "w500" + d.poster_path : null, backdrop: d.backdrop_path ? IMG + "w1280" + d.backdrop_path : null,
-    cast: ((d.credits && d.credits.cast) || []).slice(0, 5).map((c) => c.name),
+    lang: d.original_language || w.lang, cast: ((d.credits && d.credits.cast) || []).slice(0, 5).map((c) => c.name),
     dirs: m ? ((d.credits && d.credits.crew) || []).filter((c) => c.job === "Director").slice(0, 2).map((c) => c.name) : (d.created_by || []).slice(0, 2).map((c) => c.name), avail: [],
   };
   const tr = trailers(d); if (tr.length) t.trl = tr;
@@ -123,4 +137,6 @@ if (titles.length < 100) { console.error("too little came back:", titles.length)
 if (old.size && titles.length < old.size * 0.6) { console.error("far fewer than last time:", titles.length, "was", old.size); process.exit(1); }
 fs.writeFileSync(OUT, JSON.stringify({ v: 1, generated: new Date().toISOString(), source: "TMDB", lists, dates: {}, titles }));
 console.log("wrote", OUT, titles.length, "titles (" + titles.filter((t) => t.type === "SHOW").length + " series),", titles.filter((t) => t.imdb).length, "with IMDb ratings,", (fs.statSync(OUT).size / 1024).toFixed(0), "KB");
+const by = {}; for (const t of titles) (by[t.lang] = by[t.lang] || [0, 0])[t.type === "SHOW" ? 1 : 0]++;
+console.log("by language (films/series):", Object.entries(by).sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]).slice(0, 40).map(([l, n]) => l + " " + n.join("/")).join(", "));
 console.log("best known:", titles.slice(0, 12).map((t) => t.title).join(", "));
