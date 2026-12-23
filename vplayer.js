@@ -514,12 +514,12 @@
     if (sub && !sub.cues && sub.url) loadSubUrl(p, sub);
     B.paint(); if (p.pan === "subs") panel("subs");
   }
-  function getText(url) {   // FebBox's subtitle files: straight from the page, else through the helper
-    return fetch(url).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return VSUB.decodeText(b); })
+  function getText(url, lang) {   // FebBox's subtitle files: straight from the page, else through the helper
+    return fetch(url).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return VSUB.decodeText(b, window.SubFind && lang ? SubFind.canon(lang) : ""); })
       .catch(function () { return pass().fb(url).then(function (r) { if (!r || r.text == null) throw new Error("load"); return r.text; }); });
   }
   function loadSubUrl(p, sub, quiet) {
-    return getText(sub.url).then(function (txt) { sub.cues = VSUB.parse(txt); if (sub.delay) sub.cues = VSUB.apply(sub.cues, 1, sub.delay); if (!sub.cues.length && !quiet && live(p)) note("This subtitle file is empty — try another"); if (live(p) && p.pan === "subs") panel("subs"); return sub.cues; },
+    return getText(sub.url, sub.lang || sub.l).then(function (txt) { sub.cues = VSUB.parse(txt); if (sub.delay) sub.cues = VSUB.apply(sub.cues, 1, sub.delay); if (!sub.cues.length && !quiet && live(p)) note("This subtitle file is empty — try another"); if (live(p) && p.pan === "subs") panel("subs"); return sub.cues; },
       function () { if (!quiet && live(p) && p.sub === sub) note("Couldn’t load these subtitles"); return null; });
   }
   // FebBox's own: English titles start without subtitles; others start in your language when FebBox has it

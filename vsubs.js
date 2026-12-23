@@ -84,7 +84,8 @@
     else cues = parseSrtVtt(raw);
     return cues.sort(function (x, y) { return x.start - y.start; });
   }
-  function decodeText(buf) {
+  function decodeText(buf, lang) {
+    if (window.SubFind && SubFind.chars) return SubFind.unmix(SubFind.chars(buf, lang));
     var b = new Uint8Array(buf);
     if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder("utf-16le").decode(b);
     if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder("utf-16be").decode(b);

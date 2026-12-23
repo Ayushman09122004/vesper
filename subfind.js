@@ -44,7 +44,28 @@
   // lines that advertise (anywhere), and credits of whoever made the file (only near its start and end)
   var AD = /\bwww\.|https?:\/\/|\w\.(?:com|net|org|xyz|lol|info)\b|opensubtitles|osdb\.link|subscene|addic7ed|podnapisi|\byify\b|\byts\b|rarbg|advertise your product|become (?:a )?vip member|remove all ads|free content/i;
   var CREDIT = /\b(?:subtitles?|subs?|captions?|sync(?:ed|hronized)?|corrected|corrections?|ripped|translated|translation|transcript|encoded|timed|resync(?:ed)?|edited)\b[^\n]{0,40}\b(?:by|from)\b|^\s*(?:subtitles?|captions?|sync|translation)\s*:/i;
+  // Letters that were turned into bytes twice ("KjÃ¦r" for Kjær, "donâ€™t" for don't): put back, but only in a file that clearly is like that
+  var W52 = "\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178";
+  function unmix(t) {
+    if (!/[\u00c2-\u00f4]/.test(t)) return t;
+    var K = "[\u0080-\u00bf" + W52 + "]", P = /[^\u00bb\u201d\u201c\u2019\u2018\u2026\u2014\u2013\u2022]/,   // ("CAF\u00c9\u00bb" and "fianc\u00e9\u2026\u201d" are real: a letter, then only punctuation)
+      Q = new RegExp("[\u00c2-\u00df]" + K + "|[\u00e0-\u00ef]" + K + K + "|[\u00f0-\u00f4]" + K + K + K, "g"), m = (t.match(Q) || []).filter(function (x) { return P.test(x.slice(1)); });
+    if (!m.length) return t;
+    var fix = t.replace(Q, function (x) {
+      try { return decodeURIComponent(x.split("").map(function (c) { var i = W52.indexOf(c), b = i >= 0 ? 128 + i : c.charCodeAt(0); return "%" + b.toString(16); }).join("")); } catch (e) { return x; } });
+    var before = (t.replace(new RegExp("[\u00c2-\u00f4]" + K + "+", "g"), "").match(/[\u00df-\u00ff]/g) || []).length;
+    return m.length > before ? fix : t;   // (properly written accents outnumber the odd pairs: those pairs are real)
+  }
+  // a file's bytes as text. Older files use the alphabet of their language: lang (when known) says which
+  var CHARSET = { korean: "euc-kr", japanese: "shift_jis", chinese: "gb18030", "chinese-bg-code": "gb18030", russian: "windows-1251", ukrainian: "windows-1251", bulgarian: "windows-1251", serbian: "windows-1250", arabic: "windows-1256", "farsi/persian": "windows-1256", persian: "windows-1256", farsi: "windows-1256", urdu: "windows-1256", greek: "windows-1253", turkish: "windows-1254", hebrew: "windows-1255", thai: "windows-874", vietnamese: "windows-1258", polish: "windows-1250", czech: "windows-1250", slovak: "windows-1250", hungarian: "windows-1250", romanian: "windows-1250", croatian: "windows-1250", slovenian: "windows-1250" };
+  function chars(buf, lang) {
+    var b = new Uint8Array(buf), le = b[0] === 255 && b[1] === 254, be = b[0] === 254 && b[1] === 255;
+    try { if (le || be) return new TextDecoder(le ? "utf-16le" : "utf-16be").decode(b); } catch (e) {}
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch (e) {}
+    try { return new TextDecoder(CHARSET[lang] || "windows-1252").decode(b); } catch (e) { return new TextDecoder("windows-1252").decode(b); }
+  }
   function parse(txt) {
+    txt = unmix(String(txt || ""));
     txt = String(txt || "").replace(/^\ufeff/, "").replace(/\r\n?/g, "\n"); var out = [], i;
     if (/^\s*\[Script Info\]/i.test(txt)) {
       var fmt = null; txt.split("\n").forEach(function (l) {
@@ -259,5 +280,5 @@
   function copy(id, v) { var m = mem(), o = m.k || (m.k = {}); if (v != null) { delete o[id]; if (v) o[id] = v; var ks = Object.keys(o); while (ks.length > 120) delete o[ks.shift()]; keep(); } return o[id] || ""; }
 
   window.SubFind = { list: list, langs: langs, load: load, best: best, refit: refit, groups: groups, align: align, shift: shift, match: match, move: move, parse: parse, noSounds: noSounds, at: at, html: html, runner: runner,
-    canon: canon, nice: nice, foreign: foreign, start: start, chose: chose, offset: offset, copy: copy, pref: pref, same: same };
+    unmix: unmix, chars: chars, canon: canon, nice: nice, foreign: foreign, start: start, chose: chose, offset: offset, copy: copy, pref: pref, same: same };
 })();
