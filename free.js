@@ -79,15 +79,27 @@
   }
   // IMDb id → Cinemeta meta (TMDB id, episodes, description). Title-only titles are looked up by name + year first.
   var META = {};
+  // IMDb's own lookup knows titles by their original and local names too ("Jaebeoljib Maknaeadeul" is Reborn Rich)
+  function sug(name, show, year) {
+    return get("https://v3.sg.media-imdb.com/suggestion/x/" + encodeURIComponent(String(name).toLowerCase().slice(0, 80)) + ".json", 7000).then(function (j) {
+      var l = (j.d || []).filter(function (x) { return /^tt\d/.test(x.id) && (show ? /^tv(Mini)?Series$/ : /^(movie|tvMovie|tvSpecial|video)$/).test(x.qid || "") && (!year || !x.y || Math.abs(x.y - year) <= 1); });
+      return l[0] ? { id: l[0].id, title: l[0].l, year: l[0].y || null } : null;
+    });
+  }
   function imdbOf(t) {
     if (t.imdb_id) return Promise.resolve(t.imdb_id);
     var full = t._lite && S.full ? new Promise(function (ok) { S.full(t, function () { ok(); }); }) : Promise.resolve();
     return full.then(function () {
       if (t.imdb_id) return t.imdb_id;
-      return get(CM + "/catalog/" + (t.type === "SHOW" ? "series" : "movie") + "/top/search=" + encodeURIComponent(t.title) + ".json").then(function (j) {
-        var k = norm(t.title), hit = (j.metas || []).filter(function (m) { return norm(m.name) === k && (!t.year || !yr(m) || Math.abs(yr(m) - t.year) <= 1); })[0];
-        if (!hit) throw new Error("not found"); t.imdb_id = hit.id; return hit.id;
-      });
+      var names = [t.title, t.mt, t.otitle].filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      function last() { return sug(t.title, t.type === "SHOW", t.year).then(function (r) { if (!r) throw new Error("not found"); t.imdb_id = r.id; return r.id; }); }
+      return (function next(i) {
+        if (i >= names.length) return last();
+        return get(CM + "/catalog/" + (t.type === "SHOW" ? "series" : "movie") + "/top/search=" + encodeURIComponent(names[i]) + ".json").then(function (j) {
+          var k = norm(names[i]), hit = (j.metas || []).filter(function (m) { return norm(m.name) === k && (!t.year || !yr(m) || Math.abs(yr(m) - t.year) <= 1); })[0];
+          if (!hit) return next(i + 1); t.imdb_id = hit.id; return hit.id;
+        }, function () { return next(i + 1); });
+      })(0);
     });
   }
   function meta(t) {
@@ -156,7 +168,7 @@
     "html.desk .fsp:not(.max) .fsv.kk{height:auto;aspect-ratio:16/9;align-self:flex-start}" +
     ".fssub{position:absolute;left:6%;right:6%;bottom:9%;z-index:4;text-align:center;pointer-events:none;opacity:0;transition:opacity .15s;color:#fff;font:600 clamp(15px,4.2vw,30px)/1.3 -apple-system,system-ui,sans-serif;text-shadow:0 0 3px #000,0 1px 3px #000,0 0 10px rgba(0,0,0,.8)}" +
     ".fsp:not(.max):not(.pin) .fssub{font-size:clamp(13px,3.6vw,22px)}" +
-    ".fsv:has(.fsauto) .fssub{bottom:calc(9% + 58px)}" +
+    ".fsv:has(.fsauto) .fssub{bottom:calc(9% + 58px)}.fsv .fssub.fstop{bottom:auto;top:7%}.fssub span{display:inline-block;text-wrap:balance}" +
     ".fssubs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fssubs select{flex:1;min-width:130px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:0;padding:0 10px;font:600 14px -apple-system,system-ui,sans-serif}" +
     ".fssubs button,.fsfile{height:40px;border-radius:10px;border:0;background:rgba(255,255,255,.12);color:#fff;padding:0 13px;font:600 13.5px -apple-system,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center}" +
     ".fssync{display:flex;align-items:center;gap:10px;margin-top:8px}.fssync button{height:34px;border-radius:9px;border:0;background:rgba(255,255,255,.1);color:#fff;padding:0 12px;font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}.fssync span{font:600 13px -apple-system,system-ui,sans-serif;color:rgba(255,255,255,.7);min-width:64px;text-align:center}" +
@@ -292,8 +304,8 @@
       if (b.hasAttribute("data-fsads")) { P.allowAds = 1; var na = order().filter(function (x) { return !P.bad[x.k]; })[0]; if (na) { P.srv = na.k; P.auto = 1; load(); } return; }
       if (b.hasAttribute("data-fsadsw")) { NOADS = !NOADS; sv("noads", NOADS); return dock(); }
       if (b.hasAttribute("data-fsretry")) { P.bad = {}; P.auto = 1; P.srv = order()[0].k; return load(); }
-      if (b.dataset.fsoff) { SUB.off = Math.round((SUB.off + +b.dataset.fsoff) * 10) / 10; sv("suboff:" + (P.imdb || P.t.id), SUB.off); subTick(); return dock(); }
-      if (b.hasAttribute("data-fssn")) { var n = (SUB.list || []).filter(function (s) { return s.lang === SUB.lang; }).length; return subUse(SUB.lang, ((SUB.nth || 0) + 1) % n); }
+      if (b.dataset.fsoff) return subMove(SUB.off + +b.dataset.fsoff);
+      if (b.hasAttribute("data-fssn")) { var sg = SUB.res && SUB.res.groups; return sg && subGroup(((SUB.gi || 0) + 1) % sg.length); }
       if (b.hasAttribute("data-fsnow")) { if (UN) clearInterval(UN.tick); banner(null); return step(1); }
       if (b.hasAttribute("data-fsuncancel")) { if (UN) { clearInterval(UN.tick); UN.left = 0; } banner(null); return; }
       if (b.hasAttribute("data-fsprev")) return step(-1);
@@ -374,7 +386,7 @@
       if (!P.tmdb) { if (old) old.remove(); msg.textContent = P.err || "Finding this title…"; return; }
       src = sv0.u(tv ? "tv" : "movie", P.tmdb, P.s, P.e);
     }
-    var cur = box.querySelector("iframe"); if (cur && cur.dataset.src === src) return;   // already showing it
+    var cur = box.querySelector("iframe"); if (cur && cur.dataset.src === src) return subFor();   // already showing it (its ids may only be known now: look for subtitles)
     if (cur) cur.remove();
     pin(false);   // a new player starts out of full screen
     msg.textContent = "Loading " + sv0.n + "…";
@@ -425,7 +437,7 @@
     if (P && P.seekTo && FS.d > P.seekTo + 30) { var s0 = P.seekTo; P.seekTo = 0; fcmd("seek", s0); biNote("Resumed at " + clock(s0)); }
     if (fsBar) fsBar.paint();
   }
-  function subToggle() { if (SUB.cues) { SUB.prev = SUB.lang; subUse("off"); } else subUse(SUB.prev && SUB.prev !== "off" ? SUB.prev : "english"); }
+  function subToggle() { if (SUB.cues) { SUB.prev = SUB.lang; subUse("off"); } else subUse(SUB.prev && SUB.prev !== "off" ? SUB.prev : SF.pref.lang()); }
   // ---------- Continue watching: where you stopped, per title (from the players' own time reports) ----------
   var CW = ld("cw", {}), cwT = 0;
   function prog(cur, dur) {
@@ -517,6 +529,7 @@
     if (e === "timeupdate") { var t = +ev.currentTime || 0;
       if (t > FL.t + 0.05 && t - FL.t < 20) { var h = hOf(W.k); h.watch += Math.min(t - FL.t, (now - FL.at) / 1000 + 1); if (now - FL.at > 4000) h.stall += (now - FL.at) / 1000 - (t - FL.t); hSave(); FL.play = true; }
       FL.t = t; FL.at = now; if (FL.offered) { FL.offered = 0; banner(null); }
+      if (+ev.duration > 300 && FL.d !== +ev.duration) { FL.d = +ev.duration; subFit(); }
       if (+ev.duration > 0) upNext(t, +ev.duration); }
   }
   // Up Next: the last 25 seconds of an episode show the next one, with a 10-second countdown
@@ -567,94 +580,81 @@
         if (!P.explicit) { if (cwx && cwx.s && (!last || cwx.at >= last.at)) { P.s = cwx.s; P.e = cwx.e; } else if (last) { P.s = last.s; P.e = last.e; } } }
       var cw = CW[r.imdb]; if (cw && cw.c > 60 && !cw.fin && (t.type !== "SHOW" || (cw.s === P.s && cw.e === P.e))) P.resume = cw.c;
       if (t.fs && !t.desc && r.m.description) t.desc = r.m.description;
-      P.foreign = foreignOf(t, r.m);
+      P.cc = ccOf(t, r.m);
       if (my.started) load(); else if (kkDone) ready();
     }).catch(function () { if (P !== my) return; metaDone = true; P.err = "Couldn't find this title on the free servers."; if (P.kk) P.srv = "kisskh"; if (my.started) load(); else if (kkDone) ready(); });
   }
   function msgSet(s) { var m = el.querySelector(".fsmsg"); if (m) m.textContent = s; var o = el.querySelector(".fsv iframe"); if (o) o.remove(); el.querySelector(".fst small").textContent = ""; el.querySelector(".fsdock").innerHTML = ""; }
-  // ---------- subtitles over any server that reports its time (rezesubs.com by TMDB id, or your own .srt/.vtt) ----------
-  // Shown in Vesper's own layer over the player (works in full screen too). Off by default; the language you
-  // pick is remembered. Your own files are kept per title/episode.
-  var SUB = { lang: ld("sublang", "off"), off: 0, cues: null, list: null, key: "", src: "", busy: 0, ownName: "" }, subT = null;
-  var RZ = "https://rezesubs.com";
-  var ENC = { US: 1, GB: 1, CA: 1, AU: 1, IE: 1, NZ: 1 };
-  function foreignOf(t, m) {
-    var c = (t.countries || []).slice(); if (!c.length && m && m.country) c = String(m.country).split(/,\s*/).map(function (n) { for (var k in CCN) if (CCN[k] === n) return k; return n === "USA" ? "US" : n === "UK" ? "GB" : "?"; });
+  // ---------- subtitles over any server that reports its time, or your own .srt/.vtt ----------
+  // subfind.js finds them (two free lists), takes the file most good copies agree on, and knows when you want them.
+  // Drawn in Vesper's own layer over the player (works in full screen too). Your own files are kept per title/episode.
+  var SF = window.SubFind, SUB = { lang: "off", off: 0, cues: null, raw: null, list: null, res: null, gi: 0, key: "", src: "", busy: 0, tok: 0, ownName: "" };
+  function ccOf(t, m) {   // the countries it comes from
+    var c = (t.countries || []).slice(); if (!c.length && m && m.country) c = String(m.country).split(/,\s*/).map(function (n) { for (var k in CCN) if (CCN[k] === n) return k; return n === "USA" || n === "United States" ? "US" : n === "UK" || n === "United Kingdom" ? "GB" : "?"; });
     if (!c.length && P && P.kk && P.kk.cc) c = [P.kk.cc];
-    return c.length > 0 && !c.some(function (x) { return ENC[x]; });
+    return c;
   }
   function subKey() { return P ? (P.imdb || P.t.id) + (P.t.type === "SHOW" ? ":" + P.s + ":" + P.e : "") : ""; }
-  function parseSubs(txt) {
-    var out = [], blocks = String(txt || "").replace(/\r/g, "").split(/\n\s*\n/);
-    function ts(s) { var m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(s); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+(m[4] + "00").slice(0, 3)) / 1000 : null; }
-    blocks.forEach(function (b) { var lines = b.split("\n"), i = lines.findIndex(function (l) { return l.indexOf("-->") >= 0; }); if (i < 0) return;
-      var id = i > 0 ? lines[i - 1] : "", p = lines[i].split("-->"), a = ts(p[0]), z = ts(p[1]); if (a == null || z == null) return;
-      var text = lines.slice(i + 1).join("\n").replace(/<(?!\/?i>)[^>]+>/g, "").replace(/\{[^}]*\}/g, "").trim();
-      if (!text || /^ad[-_]/i.test(id) || /visit |www\.|https?:|\.(lol|com|net|org|xyz)\b|subtitles? by|opensubtitles|subscene/i.test(text)) return;
-      out.push({ a: a, b: z, t: text }); });
-    return out.sort(function (x, y) { return x.a - y.a; });
-  }
-  function subList(cb) {   // what rezesubs has for this title / episode
-    if (!P || !P.tmdb) return cb(null);
-    var u = RZ + "/data/subs/" + (P.t.type === "SHOW" ? "tv/" + P.tmdb + "/" + P.s + "/" + P.e : "movie/" + P.tmdb), k = subKey();
-    get(u, 10000).then(function (j) { if (subKey() !== k) return; cb((j && j.subtitles) || []); }).catch(function () { cb([]); });
-  }
-  function subLangs(list) { var seen = {}, out = []; (list || []).forEach(function (s) { if (!seen[s.lang]) { seen[s.lang] = 1; out.push(s.lang); } });
-    out.sort(function (a, b) { return (b === "english") - (a === "english") || (b === "korean") - (a === "korean") || a.localeCompare(b); }); return out; }
-  function subFor() {   // a new title/episode/server: load the remembered choice
-    if (!P) return; var k = subKey(); if (SUB.key === k && SUB.cues) { subTick(); return; }
-    SUB.key = k; SUB.cues = null; SUB.list = null; SUB.src = ""; SUB.lang = ld("sublang", "off");   // an automatic English never carries over SUB.off = +ld("suboff:" + (P.imdb || P.t.id), 0) || 0;
-    var own = ld("subown:" + k, null);
-    if (own && own.c) { SUB.cues = own.c; SUB.src = "own"; SUB.ownName = own.n || "your file"; subStart(); dock(); return; }
-    subList(function (list) { SUB.list = list;
-      var auto = SUB.lang === "off" && P && P.foreign && !ld("subno:" + (P.imdb || P.t.id), 0) && (list || []).some(function (s) { return s.lang === "english"; });
-      if (SUB.lang !== "off") subUse(SUB.lang); else if (auto) subUse("english", 0, true); else dock(); });
-  }
-  function subUse(lang, nth, auto) {
-    SUB.lang = lang; if (!auto) sv("sublang", lang);
-    if (lang === "off" && P && !auto) sv("subno:" + (P.imdb || P.t.id), 1);
-    if (lang === "off") { SUB.cues = null; SUB.src = ""; subDraw(""); dock(); return; }
-    var pick = (SUB.list || []).filter(function (s) { return s.lang === lang; })[nth || 0];
-    if (!pick) { SUB.cues = null; SUB.src = "none"; subDraw(""); dock(); return; }
-    var k = subKey(); SUB.busy = 1; dock();
-    fetch(RZ + pick.url).then(function (r) { return r.text(); }).then(function (txt) { if (subKey() !== k) return; SUB.busy = 0; SUB.cues = parseSubs(txt); SUB.src = lang + (nth ? " " + (nth + 1) : ""); SUB.nth = nth || 0; subStart(); dock(); })
-      .catch(function () { SUB.busy = 0; SUB.src = "none"; dock(); });
-  }
-  function subStart() { clearInterval(subT); subT = setInterval(subTick, 200); subTick(); }
+  function subId() { return P ? P.imdb || P.t.imdb_id || P.t.id : ""; }
   function subNow() { if (!FL || !W || FL.f !== W.f) return null; return FL.t + (FL.play ? Math.min(2, (Date.now() - FL.at) / 1000) : 0); }
-  function subTick() {
-    if (!P || !SUB.cues || !SUB.cues.length) return subDraw("");
-    var t = subNow(); if (t == null) return subDraw(""); t -= SUB.off;
-    var c = SUB.cues, lo = 0, hi = c.length - 1, hit = null;
-    while (lo <= hi) { var mid = (lo + hi) >> 1; if (c[mid].b < t) lo = mid + 1; else if (c[mid].a > t) hi = mid - 1; else { hit = c[mid]; break; } }
-    subDraw(hit ? hit.t : "");
+  function subPaint(h, top) {
+    if (window.VFS && VFS.paintSubs && VFS.paintSubs(h, top)) return;   // (Fire TV: Vesper's own player draws them)
+    var box = el && el.querySelector(".fsv"); if (!box) return;
+    [["fssub", h], ["fssub fstop", top]].forEach(function (x, i) { var s = box.querySelector(i ? ".fstop" : ".fssub:not(.fstop)");
+      if (!x[1]) { if (s) s.style.opacity = 0; return; }
+      if (!s) { s = document.createElement("div"); s.className = x[0]; box.appendChild(s); }
+      s.innerHTML = "<span>" + x[1] + "</span>"; s.style.opacity = 1; });
   }
-  function subDraw(text) {
-    var box = el && el.querySelector(".fsv"); if (!box) return; var s = box.querySelector(".fssub");
-    if (!text) { if (s) s.style.opacity = 0; return; }
-    if (!s) { s = document.createElement("div"); s.className = "fssub"; box.appendChild(s); }
-    if (s._t !== text) { s._t = text; s.innerHTML = esc(text).replace(/&lt;(\/?)i&gt;/g, "<$1i>").replace(/\n/g, "<br>"); }
-    s.style.opacity = 1;
+  var RUN = SF.runner({ now: subNow, off: function () { return SUB.off; }, draw: subPaint });
+  function subShow(raw) { SUB.raw = raw; SUB.cues = SF.pref.sounds() ? raw : SF.noSounds(raw); RUN.set(SUB.cues); }
+  function subFor() {   // a new title, episode or server
+    if (!P) return; var k = subKey(); SUB.off = SF.offset(subId(), P.srv);
+    if (SUB.key === k && (SUB.cues || SUB.busy || SUB.list || SUB.wait)) { RUN.set(SUB.cues); return; }   // another server: the same lines
+    SUB.key = k; SUB.tok++; SUB.cues = SUB.raw = SUB.list = SUB.res = null; SUB.src = ""; SUB.busy = 0; SUB.wait = false; RUN.set(null);
+    SUB.lang = SF.start(subId(), P.cc) || "off";
+    var own = ld("subown:" + k, null);
+    if (own && own.c) { SUB.src = "own"; SUB.ownName = own.n || "your file"; subShow(own.c); dock(); return; }
+    if (!P.imdb && !P.tmdb) return dock();
+    SUB.wait = true; SF.list({ imdb: P.imdb, tmdb: P.tmdb, show: P.t.type === "SHOW", s: P.s, e: P.e }).then(function (l) { if (subKey() !== k) return; SUB.wait = false; SUB.list = l; if (SUB.lang !== "off" && SUB.src !== "own") subUse(SUB.lang, true); else dock(); });
   }
+  function subUse(lang, auto) {
+    SUB.lang = lang || "off"; SUB.tok++; SUB.src = ""; SUB.res = null; if (!auto) SF.chose(subId(), P.cc, SUB.lang === "off" ? "" : SUB.lang);
+    if (SUB.lang === "off") { SUB.cues = SUB.raw = null; SUB.busy = 0; RUN.set(null); dock(); return; }
+    var l = SUB.list || [], has = function (x) { return l.some(function (s) { return s.lang === x; }); }, tok = SUB.tok, k = subKey(), copy = SF.copy(subId());
+    if (!has(SUB.lang) && auto && has("english")) SUB.lang = "english";   // your language isn't there for this one: English
+    if (!has(SUB.lang)) { SUB.cues = SUB.raw = null; SUB.busy = 0; SUB.src = "none"; RUN.set(null); dock(); return; }
+    function stale() { return tok !== SUB.tok || subKey() !== k; }
+    function show(r) { SUB.res = r; SUB.gi = r.gi || 0; SUB.src = SUB.lang; subShow(r.cues); }
+    SUB.busy = 1; dock();
+    SF.best(l, SUB.lang, { dur: function () { return FL && W && FL.f === W.f && FL.d || 0; }, lean: copy || (P.t.type === "SHOW" || (P.t.year || 0) >= new Date().getFullYear() - 1 ? "web" : "bluray"), sure: !!copy, early: show, stale: stale })
+      .then(function (r) { if (stale()) return; SUB.busy = 0; if (r) show(r); else if (!SUB.cues) { SUB.src = "none"; RUN.set(null); } dock(); })
+      .catch(function () { if (stale()) return; SUB.busy = 0; if (!SUB.cues) SUB.src = "none"; dock(); });
+  }
+  function subGroup(i) {   // the same subtitles timed for another copy of the film
+    var G = SUB.res && SUB.res.groups; if (!G || !G[i]) return; SUB.gi = SUB.res.gi = i; SUB.res.cues = G[i].cues; if (G[i].kind) SF.copy(subId(), G[i].kind); subShow(G[i].cues); dock(); }
+  function subFit() {   // the length of the film is known now: a file that runs past its end can't be right
+    if (!SUB.res || !FL || !FL.d || SUB.src === "own") return; var r = SF.refit(SUB.res, FL.d); if (r) { SUB.res = r; SUB.gi = r.gi || 0; subShow(r.cues); dock(); } }
+  function subMove(v) { SUB.off = SF.offset(subId(), P.srv, v); RUN.kick(); dock(); }
+  function subSounds(on) { SF.pref.sounds(on); if (SUB.raw) subShow(SUB.raw); dock(); }
   function subDock() {
     if (!P) return ""; var talks = !(SERVERS.filter(function (x) { return x.k === P.srv; })[0] || {}).quiet && P.srv !== "kisskh";
-    var langs = subLangs(SUB.list), cur = SUB.lang, nEn = (SUB.list || []).filter(function (s) { return s.lang === cur; }).length;
+    var langs = SF.langs(SUB.list, SF.pref.lang()), cur = SUB.lang, G = SUB.res && SUB.res.groups || [];
     var h = '<div class="fsh">Subtitles</div><div class="fssubs"><select data-fssl><option value="off"' + (cur === "off" && SUB.src !== "own" ? " selected" : "") + ">Off</option>" +
-      langs.map(function (l) { return '<option value="' + esc(l) + '"' + (cur === l && SUB.src !== "own" ? " selected" : "") + ">" + esc(l.charAt(0).toUpperCase() + l.slice(1)) + "</option>"; }).join("") +
+      langs.map(function (l) { return '<option value="' + esc(l) + '"' + (cur === l && SUB.src !== "own" ? " selected" : "") + ">" + esc(SF.nice(l)) + "</option>"; }).join("") +
       (SUB.src === "own" ? '<option value="own" selected>' + esc(SUB.ownName) + "</option>" : "") + "</select>" +
-      (nEn > 1 && SUB.src !== "own" && cur !== "off" ? '<button data-fssn>Version ' + ((SUB.nth || 0) + 1) + "/" + nEn + "</button>" : "") +
-      '<label class="fsfile">Add file<input type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" data-fsfile hidden></label></div>' +
+      (G.length > 1 && SUB.src !== "own" && cur !== "off" ? '<button data-fssn>Timing ' + ((SUB.gi || 0) + 1) + "/" + G.length + "</button>" : "") +
+      '<label class="fsfile">Add file<input type="file" accept=".srt,.vtt,.ass,text/vtt,application/x-subrip" data-fsfile hidden></label></div>' +
       (SUB.cues ? '<div class="fssync"><button data-fsoff="-0.5">− 0.5s</button><span>' + (SUB.off ? (SUB.off > 0 ? "+" : "") + SUB.off.toFixed(1) + "s" : "In sync") + '</span><button data-fsoff="0.5">+ 0.5s</button></div>' : "") +
-      '<p class="fsnote" style="margin:4px 2px 14px">' + (SUB.busy ? "Loading subtitles…" : SUB.src === "none" ? "No " + esc(cur) + " subtitles found for this one." : !talks ? "This server doesn’t share its time, so Vesper’s subtitles can’t follow it — use its own CC, or pick VidQueen, VidGold, Cinezo, VidRock or VidFast." :
-        SUB.cues ? SUB.cues.length + " lines · shown over the picture, in full screen too. If they run early or late, nudge them." : (SUB.list && SUB.list.length ? subLangs(SUB.list).length + " languages available." : P.tmdb ? "Looking for subtitles…" : "")) + "</p>";
+      '<p class="fsnote" style="margin:4px 2px 14px">' + (SUB.busy && !SUB.cues ? "Loading subtitles…" : SUB.src === "none" ? "No " + esc(SF.nice(cur)) + " subtitles found for this one." : !talks ? "This server doesn’t share its time, so Vesper’s subtitles can’t follow it — use its own CC, or pick VidQueen, VidGold, Cinezo, VidRock or VidFast." :
+        SUB.cues ? SUB.cues.length + " lines · shown over the picture, in full screen too. If they don’t match the voices, " + (G.length > 1 ? "try another Timing, or nudge them." : "nudge them.") : SUB.list ? langs.length ? langs.length + " languages available." : "None found for this one yet." : P.imdb || P.tmdb ? "Looking for subtitles…" : "") + "</p>";
     return h;
   }
   function subFile(file) {
     if (!file) return; var k = subKey(), rd = new FileReader();
-    rd.onload = function () { var c = parseSubs(rd.result); if (!c.length) { SUB.src = "none"; dock(); return; }
-      SUB.cues = c; SUB.src = "own"; SUB.ownName = file.name.slice(0, 40);
+    rd.onload = function () { var c = SF.parse(rd.result); if (!c.length) { SUB.src = "none"; dock(); return; }
+      SUB.tok++; SUB.busy = 0; SUB.src = "own"; SUB.ownName = file.name.slice(0, 40);
       try { sv("subown:" + k, { n: SUB.ownName, c: c }); var idx = ld("subownidx", []).filter(function (x) { return x !== k; }); idx.push(k); while (idx.length > 12) { try { LS.removeItem("vesper.fs.subown:" + idx.shift()); } catch (e) {} } sv("subownidx", idx); } catch (e) {}
-      subStart(); dock(); };
+      subShow(c); dock(); };
     rd.readAsText(file);
   }
   document.addEventListener("keydown", function (e) {
@@ -669,13 +669,13 @@
     else if (FS && k === "arrowleft") fcmd("skip", -10);
     else if (FS && k === "arrowright") fcmd("skip", 10);
     else if (FS && k === "m") fcmd("mute", !FS.muted);
-    else if (k === "[" || k === "]") { if (!SUB.cues) return; SUB.off = Math.round((SUB.off + (k === "]" ? 0.5 : -0.5)) * 10) / 10; sv("suboff:" + (P.imdb || P.t.id), SUB.off); subTick(); dock(); }
+    else if (k === "[" || k === "]") { if (!SUB.cues) return; subMove(SUB.off + (k === "]" ? 0.5 : -0.5)); }
     else hit = false;
     if (hit) e.preventDefault();
   });
   function close(fromPop) {
     if (!el || !el.classList.contains("on")) return false;
-    el.classList.remove("on", "dock", "max", "rot"); pin(false); guard(false); clearInterval(subT); subDraw(""); SUB.key = ""; clearTimeout(autoT); clearInterval(tickT); W = null; var f = el.querySelector("iframe"); if (f) f.remove(); P = null;
+    el.classList.remove("on", "dock", "max", "rot"); pin(false); guard(false); RUN.stop(); SUB.key = ""; SUB.tok++; SUB.cues = SUB.raw = SUB.res = SUB.list = null; clearTimeout(autoT); clearInterval(tickT); W = null; var f = el.querySelector("iframe"); if (f) f.remove(); P = null;
     if (!fromPop && history.state && history.state.fsp) history.back();
     return true;
   }
@@ -1068,5 +1068,7 @@
     var st = document.createElement("style"); st.textContent = ".hrow .logo.pix{overflow:visible}.hrow{position:relative}.hrow .logo.pix+h1{position:relative}.hrow::before{content:'';position:absolute;left:3px;top:-3px;width:20px;height:16px;background:url(\"" + hat + "\") no-repeat center/contain;image-rendering:pixelated;z-index:2;pointer-events:none;transform:rotate(-14deg)}";
     document.head.appendChild(st); } })();
   window.VFS = { list: function (key) { return list(key); }, festEl: festEl, cwCard: cwCard, sources: sources, bar: bar, prep: prep, guide: guide, on: function () { return ON; }, toggle: toggle, searchInto: searchInto, play: play, btn: btn, can: can, T: T,
+    ids: meta,   // a title → its IMDb and TMDB ids
+    sub: { state: function () { return SUB; }, use: subUse, group: subGroup, move: subMove, sounds: subSounds, now: subNow },   // for Vesper's own player on the TV
     popped: function () { return close(true); }, open: function () { return !!(el && el.classList.contains("on")); } };
 })();
