@@ -4,7 +4,8 @@
 // the titles most people have rated, minus everything already in catalog.json and catalog-more.json. They play
 // through the free servers and FebBox; the apps treat this file like worldwide.json (titles the catalog knows are merged).
 //   TMDB_KEY=<v3 key> node tools/build-famous.mjs <out> [catalog.json] [catalog-more.json] [old famous.json]
-// Output (v1): { v, generated, lists: {fam_m, fam_s, fam_a}, dates: {}, titles: [title…] } — a title as in worldwide.json.
+// Output (v1): { v, generated, lists: {fam_m, fam_s, fam_a, aw_…}, dates: {}, titles: [title…] } — a title as in worldwide.json
+// plus lang (its original language). aw_oscar, aw_cannes, aw_venice, aw_berlin: "IMDb id|title|year", newest first.
 // Incremental: titles already in the old file are kept; a twentieth of them is refreshed on every run.
 import fs from "node:fs";
 
@@ -13,10 +14,10 @@ if (!KEY) { console.error("TMDB_KEY is not set"); process.exit(1); }
 const [OUT = "famous.json", CAT, MORE, OLD] = process.argv.slice(2);
 const API = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/", CM = "https://v3-cinemeta.strem.io";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function get(url, tries = 4) {
+async function get(url, tries = 4, head = {}) {
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+      const r = await fetch(url, { headers: { accept: "application/json", ...head }, signal: AbortSignal.timeout(20000) });
       if (r.status === 429) { await sleep(2000 * (i + 1)); continue; }
       if (r.status === 404) return null;
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -82,6 +83,20 @@ await pool(jobs, 10, async ({ s, page }) => {
     want.set((m ? "wm" : "ws") + r.id, { kind: s.kind, id: r.id, votes: r.vote_count || 0, lang: r.original_language || "" });
   }
 });
+// the films that won the big prizes (Wikidata: always up to date), whether an app here has them or not
+const PRIZES = { aw_oscar: "Q105304", aw_cannes: "Q179808", aw_venice: "Q209459", aw_berlin: "Q154590" }, awards = {};
+for (const [k, q] of Object.entries(PRIZES)) {
+  const sparql = `SELECT ?imdb (SAMPLE(?n) AS ?name) (MIN(YEAR(?d)) AS ?y) WHERE { ?f p:P166/ps:P166 wd:${q} ; wdt:P345 ?imdb ; wdt:P577 ?d . FILTER(STRSTARTS(?imdb,"tt")) OPTIONAL { ?f rdfs:label ?n FILTER(LANG(?n)="en") } } GROUP BY ?imdb ORDER BY DESC(?y)`;
+  const j = await get("https://query.wikidata.org/sparql?" + new URLSearchParams({ format: "json", query: sparql }), 3, { "user-agent": "film-list-builder/1.0" });
+  const rows = ((j && j.results && j.results.bindings) || []).map((b) => ({ imdb: b.imdb.value, name: ((b.name && b.name.value) || "").replace(/ \((film|\d{4} film|.* film)\)$/, ""), y: +(b.y && b.y.value) || 0 }));
+  awards[k] = rows; console.log(k, rows.length, "winners:", rows.slice(0, 5).map((x) => x.name + " " + x.y).join(", "));
+}
+await pool(Object.values(awards).flat(), 8, async (x) => {
+  if (imdbs.has(x.imdb)) return;
+  const f = await tmdb("/find/" + x.imdb, { external_source: "imdb_id" }), r = f && f.movie_results && f.movie_results[0];
+  if (!r) return; x.name = r.title || x.name; x.y = +String(r.release_date || "").slice(0, 4) || x.y;
+  if (r.poster_path && r.backdrop_path && !names.has("MOVIE|" + norm(r.title) + "|" + x.y) && !want.has("wm" + r.id)) want.set("wm" + r.id, { kind: "movie", id: r.id, votes: r.vote_count || 0, lang: r.original_language || "" });
+});
 console.log("looked at", asked, "well-known titles; not in Vesper yet:", want.size);
 
 // ---- their details --------------------------------------------------------------------------------------------------------
@@ -133,6 +148,8 @@ const lists = {
   fam_s: titles.filter((t) => t.type === "SHOW" && !anime(t) && good(t, 7.8)).slice(0, 60).map((t) => t.id),
   fam_a: titles.filter((t) => anime(t) && good(t, 7.5)).slice(0, 60).map((t) => t.id),
 };
+const oldL = (load(OLD) || {}).lists || {};
+for (const k of Object.keys(PRIZES)) lists[k] = awards[k].length > 20 ? awards[k].map((x) => [x.imdb, x.name, x.y].join("|")) : oldL[k] || [];
 if (titles.length < 100) { console.error("too little came back:", titles.length); process.exit(1); }
 if (old.size && titles.length < old.size * 0.6) { console.error("far fewer than last time:", titles.length, "was", old.size); process.exit(1); }
 fs.writeFileSync(OUT, JSON.stringify({ v: 1, generated: new Date().toISOString(), source: "TMDB", lists, dates: {}, titles }));
