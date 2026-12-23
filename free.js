@@ -306,8 +306,8 @@
       if (b.hasAttribute("data-fsretry")) { P.bad = {}; P.auto = 1; P.srv = order()[0].k; return load(); }
       if (b.dataset.fsoff) return subMove(SUB.off + +b.dataset.fsoff);
       if (b.hasAttribute("data-fssn")) { var sg = SUB.res && SUB.res.groups; return sg && subGroup(((SUB.gi || 0) + 1) % sg.length); }
-      if (b.hasAttribute("data-fsnow")) { if (UN) clearInterval(UN.tick); banner(null); return step(1); }
-      if (b.hasAttribute("data-fsuncancel")) { if (UN) { clearInterval(UN.tick); UN.left = 0; } banner(null); return; }
+      if (b.hasAttribute("data-fsnow")) { unStop(); return step(1); }
+      if (b.hasAttribute("data-fsuncancel")) { unStop(); if (UN) UN.left = 0; return; }
       if (b.hasAttribute("data-fsprev")) return step(-1);
       if (b.hasAttribute("data-fsnext")) return step(1);
     });
@@ -444,15 +444,19 @@
     if (!P || !P.imdb) return; var t = P.t, now = Date.now(); if (now - cwT < 5000) return; cwT = now;
     var left = dur - cur, done = cur / dur > 0.93 || left < 240;
     if (done && t.type !== "SHOW") { delete CW[P.imdb]; sv("cw", CW); return; }
+    // (a server that starts from the beginning doesn't wipe where you were, until you've really watched a minute of it)
+    var was = CW[P.imdb]; if (was && was.s === P.s && was.e === P.e && was.c > 300 && cur < 60) return;
     CW[P.imdb] = { id: t.id, imdb: P.imdb, name: t.title, type: t.type === "SHOW" ? "series" : "movie", y: t.year || 0, poster: /^https:/.test(t.poster || "") ? t.poster : null,
       s: P.s, e: P.e, c: Math.round(cur), d: Math.round(dur), at: now, fin: done ? 1 : 0 };
     var ks = Object.keys(CW).sort(function (a, b) { return CW[b].at - CW[a].at; }); ks.slice(40).forEach(function (k) { delete CW[k]; }); sv("cw", CW);
   }
   function cwTitle(x) { return S.T[x.id] || T({ id: x.imdb, name: x.name, type: x.type, releaseInfo: String(x.y || ""), poster: x.poster }); }
-  function cwList() { return Object.keys(CW).map(function (k) { return CW[k]; }).sort(function (a, b) { return b.at - a.at; }).map(function (x) { var t = cwTitle(x); if (t) t._cw = x; return t; }).filter(Boolean); }
+  // really started: a minute and a half, or a later episode (not a server you tried for a few seconds)
+  function begun(x) { return !!(x.fin || x.nx || x.s > 1 || x.e > 1 || x.c >= Math.min(90, (x.d || 6000) * .05)); }
+  function cwList() { return Object.keys(CW).map(function (k) { return CW[k]; }).filter(begun).sort(function (a, b) { return b.at - a.at; }).map(function (x) { var t = cwTitle(x); if (t) t._cw = x; return t; }).filter(Boolean); }
   function clock(s) { s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (ss < 10 ? "0" : "") + ss; }
   // progress bar on a card (m.js poster() asks)
-  function bar(t) { var x = t && t.imdb_id && CW[t.imdb_id]; if (!x || !x.d) return "";
+  function bar(t) { var x = t && t.imdb_id && CW[t.imdb_id]; if (!x || !x.d || !begun(x)) return "";
     return '<div class="fsbar0"><i style="width:' + Math.max(4, Math.min(100, x.c / x.d * 100)).toFixed(0) + '%"></i></div>' + (x.type === "series" ? '<div class="fsse">S' + x.s + " · E" + x.e + "</div>" : ""); }
   // ---------- autopilot: no picture from a server → move on to the next one until something plays ----------
   // Most players tell the page what they're doing (postMessage PLAYER_EVENT with currentTime/duration); a few say nothing.
@@ -507,11 +511,16 @@
       // VidQueen / VidGold / VidMario on iPhone: their own full screen only fills their frame, so they ask the page to
       // let the frame cover the whole screen while it lasts (same as the aggregator site does)
       if (ev.event === "fullscreen-enter" || ev.event === "fullscreen-exit") { pin(ev.event === "fullscreen-enter"); return; }
+      // with Vesper's helper the video itself is read: while it is, the page's own reports (late, and Cinezo's says "ended"
+      // as soon as the last piece has loaded, half a minute early) don't count
+      if (d.vtv) W.vt = Date.now(); else if (W.vt && Date.now() - W.vt < 20000) return;
       if (ev.event === "play" || ev.event === "playing" || +ev.duration > 0 || +ev.currentTime > 0.3) { if (!W.done) settle(true); }
       if (+ev.currentTime > 0 && +ev.duration > 0) prog(+ev.currentTime, +ev.duration);
       biReport(ev, d.vtv);
       flow(ev);
-      if (ev.event === "ended" && P.t.type === "SHOW" && W.done && !(UN && UN.key === subKey() && UN.left <= 0)) { if (UN) clearInterval(UN.tick); banner(null); step(1); }
+      if (ev.event === "ended" && P.t.type === "SHOW" && W.done && !(UN && UN.key === subKey() && UN.left <= 0)) {
+        if (FL && FL.t > 60 && +ev.duration > 300 && FL.t < +ev.duration - 8) { upNext(FL.t, +ev.duration); return; }   // not really over yet: the countdown decides
+        unStop(); step(1); }
       return;
     }
     if (d.event === "status" && +d.data >= 400) return fail("status");
@@ -535,15 +544,20 @@
   // Up Next: the last 25 seconds of an episode show the next one, with a 10-second countdown
   var UN = null;
   function nextEp() { var flat = []; (P.ss || []).forEach(function (s) { s.eps.forEach(function (x) { flat.push(x); }); });
-    var i = flat.findIndex(function (x) { return x.s === P.s && x.e === P.e; }); return i >= 0 ? flat[i + 1] || null : null; }
+    var i = flat.findIndex(function (x) { return x.s === P.s && x.e === P.e; }), n = i >= 0 ? flat[i + 1] || null : null;
+    return n && n.date && Date.parse(n.date) > Date.now() ? null : n; }   // (not one that hasn't aired yet)
+  function unStop() { if (UN && UN.tick) { clearInterval(UN.tick); UN.tick = null; } banner(null); }
   function upNext(t, d) {
-    if (!P || P.t.type !== "SHOW" || d - t > 25 || d < 300) return;
-    var key = subKey(); if (UN && UN.key === key) return;
+    if (!P || P.t.type !== "SHOW" || d < 300) return;
+    var key = subKey();
+    if (d - t > 28) { if (UN && UN.key === key) { unStop(); UN = null; } return; }   // you went back
+    if (UN && UN.key === key) return;
     var nx = nextEp(); if (!nx) return;
-    UN = { key: key, left: 10 };
+    UN = { key: key, left: Math.max(6, Math.min(20, Math.floor(d - t) - 3)) };   // it goes on just before the episode really ends
     function draw() { banner('<span>Next: <b>S' + nx.s + " · E" + nx.e + "</b> " + esc(nx.title || "") + ' — in ' + UN.left + 's</span><button data-fsnow>Play now</button><button class="g" data-fsuncancel>Cancel</button>'); }
     draw(); UN.tick = setInterval(function () { if (!UN || UN.key !== key || !P || subKey() !== key) return clearInterval(UN && UN.tick);
-      if (--UN.left <= 0) { clearInterval(UN.tick); banner(null); step(1); } else draw(); }, 1000);
+      if (FL && !FL.play && FL.t > 0) return;   // paused: the countdown waits too
+      if (--UN.left <= 0) { unStop(); step(1); } else draw(); }, 1000);
   }
   setInterval(function () {   // frozen stream check
     if (!FL || !W || !P || !FL.play || W.f !== FL.f) return;
@@ -577,7 +591,7 @@
       P.imdb = r.imdb; P.tmdb = r.tmdb; if (!r.tmdb) { P.err = "None of the free servers know this title yet."; if (P.kk) P.srv = "kisskh"; }
       if (t.type === "SHOW") { P.ss = episodes(r.m);
         var last = EPL[r.imdb], cwx = CW[r.imdb];   // the newest of: last episode opened, last episode watched
-        if (!P.explicit) { if (cwx && cwx.s && (!last || cwx.at >= last.at)) { P.s = cwx.s; P.e = cwx.e; } else if (last) { P.s = last.s; P.e = last.e; } } }
+        if (!P.explicit) { if (cwx && cwx.s && (!last || cwx.at >= last.at)) { P.s = cwx.s; P.e = cwx.e; var nn = cwx.fin && nextEp(); if (nn) { P.s = nn.s; P.e = nn.e; } } else if (last) { P.s = last.s; P.e = last.e; } } }
       var cw = CW[r.imdb]; if (cw && cw.c > 60 && !cw.fin && (t.type !== "SHOW" || (cw.s === P.s && cw.e === P.e))) P.resume = cw.c;
       if (t.fs && !t.desc && r.m.description) t.desc = r.m.description;
       P.cc = ccOf(t, r.m);
@@ -891,14 +905,15 @@
   var NX = { home: 4, movies: 3, shows: 3, anime: 0 };
   function picks(id, launch) { return core(id).concat(shuffle(extra(id), seeded(launch * 977 + hash(id))).slice(0, NX[id] || 0)); }
   var LISTS = { home: 1, movies: 1, shows: 1, anime: 1 };
-  var busy = {};
+  var busy = {}, catT = 0;
+  function svCat() { clearTimeout(catT); catT = setTimeout(function () { sv("cat", CAT); }, 5000); }   // (0.4 MB: written once, after the last list came in)
   function list(key) {
     var c = CAT[key];
     if ((!c || Date.now() - c.at > 12 * 3600000) && !busy[key]) { busy[key] = 1;
       get(CM + "/catalog/" + key + ".json", 12000).then(function (j) {
         CAT[key] = { at: Date.now(), m: (j.metas || []).slice(0, 40).map(function (m) { return { id: m.id, name: m.name, type: m.type, releaseInfo: m.releaseInfo, imdbRating: m.imdbRating, description: (m.description || "").slice(0, 300), background: m.background }; }) };
         var ks = Object.keys(CAT).filter(function (k) { return !/^air/.test(k); }).sort(function (x, y) { return CAT[x].at - CAT[y].at; }); ks.slice(0, Math.max(0, ks.length - 30)).forEach(function (k) { delete CAT[k]; });
-        sv("cat", CAT); busy[key] = 0;
+        svCat(); busy[key] = 0;
       }).catch(function () { busy[key] = 0; }); }
     return c ? c.m : [];
   }
@@ -906,9 +921,11 @@
   function buildRow(rc, seen, hid, rnd) {
     var ls = rc.k.map(list), out = [], n = Math.max.apply(null, ls.map(function (l) { return l.length; }).concat([0]));
     for (var i = 0; i < n; i++) ls.forEach(function (l) { if (l[i]) out.push(l[i]); });
+    // (a row made only of films shows only films, and the same for series: the lists mislabel a title now and then)
+    var kinds = rc.k.map(function (k) { return String(k).split("/")[0]; }), ty = kinds.every(function (k) { return k === "movie"; }) ? "MOVIE" : kinds.every(function (k) { return k === "series"; }) ? "SHOW" : null;
     var items = out.map(function (m, i) { var y = yr(m); return { m: m, s: i - (rc.fresh ? 0 : (y >= Y - 1 ? 6 : y >= Y - 3 ? 3 : 0)) + rnd() * 7 }; })
       .sort(function (x, y) { return x.s - y.s; }).map(function (x) { return T(x.m); })
-      .filter(function (t) { if (!t || hid[t.id] || seen[t.id]) return false; seen[t.id] = 1; return true; });
+      .filter(function (t) { if (!t || hid[t.id] || seen[t.id] || (ty && t.type !== ty)) return false; seen[t.id] = 1; return true; });
     return items;
   }
   // Airing today (series): TVmaze's schedule — streaming + US/UK/Korea/India TV — matched to IMDb ids so they play free
@@ -924,7 +941,7 @@
           out.push({ id: sh.externals.imdb, name: sh.name, type: "series", releaseInfo: (sh.premiered || "").slice(0, 4), poster: sh.image ? sh.image.original || sh.image.medium : null, w: sh.weight || 0, description: (sh.summary || "").replace(/<[^>]+>/g, "").slice(0, 400) }); });
         out.sort(function (a, b) { return b.w - a.w; });
         Object.keys(CAT).forEach(function (k) { if (/^air/.test(k)) delete CAT[k]; });
-        CAT[key] = { at: Date.now(), m: out.slice(0, 40) }; sv("cat", CAT); busy[key] = 0;
+        CAT[key] = { at: Date.now(), m: out.slice(0, 40) }; svCat(); busy[key] = 0;
       }); }
     return c ? c.m.map(T).filter(Boolean) : [];
   }
