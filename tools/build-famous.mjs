@@ -78,18 +78,19 @@ function trailers(d) {
   v.sort((a, b) => (b.type === "Trailer") - (a.type === "Trailer") || (b.official === true) - (a.official === true) || (b.iso_639_1 === "en") - (a.iso_639_1 === "en"));
   return [...new Set(v.map((x) => x.key))].slice(0, 2);
 }
+const votes = (n, m) => Math.round((n || 0) * (m ? 60 : 120));   // TMDB's count → about IMDb's (the catalog counts IMDb votes)
 const cut = (s, n) => { s = String(s || "").trim(); if (s.length <= n) return s; s = s.slice(0, n); return s.slice(0, s.lastIndexOf(" ")).replace(/[ ,;:.]+$/, "") + "…"; };
 const old = new Map(((load(OLD) || {}).titles || []).map((t) => [t.id, t])), turn = Math.floor(Date.now() / 432e5) % 20;   // twice a day: everything is new again after ten days
 let fresh = 0;
 const titles = (await pool([...want.keys()], 10, async (id) => {
   const o = old.get(id), w = want.get(id), m = w.kind === "movie";
-  if (o && w.id % 20 !== turn) { o.votes = w.votes || o.votes; return o; }
+  if (o && w.id % 20 !== turn) { if (w.votes) o.votes = votes(w.votes, m); return o; }
   const d = await tmdb((m ? "/movie/" : "/tv/") + w.id, { append_to_response: "external_ids,credits,videos", include_video_language: "en,null" });
   if (!d) return o || null; fresh++;
   const gm = m ? GEN_M : GEN_S, date = (m ? d.release_date : d.first_air_date) || "";
   const t = {
     id, tmdb: d.id, type: m ? "MOVIE" : "SHOW", title: m ? d.title : d.name, year: +date.slice(0, 4) || null, desc: cut(d.overview, 300),
-    votes: d.vote_count || 0, pop: Math.round((d.popularity || 0) * 100) / 100, genres: [...new Set((d.genres || []).map((g) => gm[g.id]).filter(Boolean))].slice(0, 5),
+    votes: votes(d.vote_count, m), pop: Math.round((d.popularity || 0) * 100) / 100, genres: [...new Set((d.genres || []).map((g) => gm[g.id]).filter(Boolean))].slice(0, 5),
     countries: (m ? (d.production_countries || []).map((c) => c.iso_3166_1) : d.origin_country || []).slice(0, 4),
     imdb_id: (d.external_ids && d.external_ids.imdb_id) || d.imdb_id || null, poster: d.poster_path ? IMG + "w500" + d.poster_path : null, backdrop: d.backdrop_path ? IMG + "w1280" + d.backdrop_path : null,
     cast: ((d.credits && d.credits.cast) || []).slice(0, 5).map((c) => c.name),
