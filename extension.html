@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vesper Helper</title>
+<meta name="theme-color" content="#0a0a10">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root{--bg:#0a0a10;--card:#15141d;--card2:#1c1a26;--text:#ece7df;--dim:#a8a3b3;--acc:#f3a46b;--ok:#9fd6b0;--line:#26242f;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#2a1d3d 0%,transparent 60%),var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh;}
+  main{max-width:760px;margin:0 auto;padding:36px 16px 70px;}
+  .back{color:var(--dim);text-decoration:none;font-weight:600;font-size:14px;}
+  .hero{display:flex;gap:18px;align-items:center;margin:18px 0 8px;}
+  .hero img{width:64px;height:64px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.4);}
+  h1{font-size:30px;margin:0;letter-spacing:-.5px;}
+  .sub{color:var(--dim);margin:4px 0 0;}
+  .gets{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:22px 0 26px;}
+  .get{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;}
+  .get b{display:block;margin-bottom:2px;} .get span{color:var(--dim);font-size:14px;}
+  .status{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;margin:0 0 22px;font-weight:600;background:var(--card2);border:1px solid var(--line);}
+  .status i{width:10px;height:10px;border-radius:50%;background:#e5a54b;flex:none;}
+  .status.on{border-color:rgba(159,214,176,.4);} .status.on i{background:var(--ok);}
+  .steps{counter-reset:s;display:grid;gap:12px;}
+  .step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px 16px 64px;}
+  .step:before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:16px;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#1b120b;font-weight:800;display:flex;align-items:center;justify-content:center;}
+  .step>b{display:block;margin-bottom:4px;font-size:16.5px;}
+  .step p{margin:0;color:var(--dim);font-size:14.5px;}
+  .btn{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:10px 16px;border-radius:11px;background:var(--acc);color:#1b120b;font-weight:800;text-decoration:none;border:0;font-size:15px;cursor:pointer;}
+  .btn.ghost{background:rgba(255,255,255,.08);color:var(--text);font-weight:700;}
+  code{background:#0e0d14;border:1px solid var(--line);padding:3px 8px;border-radius:7px;font-size:14px;color:var(--text);}
+  .toggle{display:inline-flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--dim);}
+  .toggle u{width:34px;height:18px;border-radius:9px;background:var(--acc);position:relative;display:inline-block;}
+  .toggle u:after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;}
+  .ok{color:var(--ok);font-size:13px;margin-left:8px;}
+  .note{color:var(--dim);font-size:13.5px;margin-top:22px;line-height:1.6;}
+  .note a{color:var(--acc);}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">&larr; Back to Vesper</a>
+  <div class="hero"><img src="icons/icon-192.png" alt=""><div><h1>Vesper Helper</h1><p class="sub">The full Vesper in Chrome or Edge, on any laptop. Free, two minutes, once.</p></div></div>
+
+  <div class="gets">
+    <div class="get"><b>ShowBox</b><span>Its rows on Home, and its titles in search.</span></div>
+    <div class="get"><b>FebBox in Vesper's player</b><span>Plays right here: quality, resume, next episode.</span></div>
+    <div class="get"><b>Subtitles that fit</b><span>Found online and synced to the exact video.</span></div>
+    <div class="get"><b>Free servers, no pop-ups</b><span>Only the picture, with Vesper's own controls.</span></div>
+    <div class="get"><b>Episode lists</b><span>Seasons and episodes for every show.</span></div>
+  </div>
+
+  <div class="status" id="status"><i></i><span id="stxt">Not added to this browser yet</span></div>
+  <p class="note" style="margin:-8px 0 22px">Rather not do steps? <a href="download.html">Get the Vesper app for laptops</a> instead — it installs itself in one click and has all of this built in.</p>
+
+  <div class="steps">
+    <div class="step"><b>Download the helper</b><p>A small zip, about 25 KB.</p>
+      <a class="btn" href="Vesper-helper.zip" download>Download Vesper-helper.zip</a></div>
+    <div class="step"><b>Unzip it</b><p>Open your Downloads, right-click <b>Vesper-helper.zip</b> → <b>Extract All</b> (on a Mac, just double-click it). You get a folder called <b>Vesper-helper</b>. Keep it somewhere it won't be deleted, like Documents.</p></div>
+    <div class="step"><b>Open your browser's extensions page</b><p>Copy this address, paste it into the address bar, press Enter:</p>
+      <code id="addr">chrome://extensions</code> <button class="btn ghost" id="copy">Copy</button><span class="ok" id="copied"></span></div>
+    <div class="step"><b>Turn on Developer mode</b><p>The switch is in the top-right corner of that page (in Edge, on the left).</p>
+      <div class="toggle"><u></u> Developer mode</div></div>
+    <div class="step"><b>Click "Load unpacked" and pick the Vesper-helper folder</b><p>That's it. Come back here, the status above turns green, then open Vesper.</p></div>
+  </div>
+
+  <div class="steps" id="update">
+    <div class="step"><b>Already have an older helper? Update it</b><p>Download the new <b>Vesper-helper.zip</b> above and unzip it. Open the old <b>Vesper-helper</b> folder, delete what's inside, and put the new files in (same folder, same place). Then open <code>chrome://extensions</code> and press the round ↻ arrow on the Vesper Helper card. Come back here: the status turns green.</p></div>
+  </div>
+
+  <p class="note">
+    <b>What it does:</b> ShowBox asks every visitor to prove they're human and keeps that pass for its own pages, so a website can't use it. The helper keeps a small minimized ShowBox window and reads ShowBox from there, like you browsing it. If ShowBox ever wants you to tick "I'm human", that window comes forward; you tick it and it minimizes again. It only works for Vesper's own page. For FebBox it uses your own FebBox sign-in in this browser (you sign in once in a FebBox window). Subtitle keys you add in Vesper's player are kept in the helper, not on the website. In the free servers' players (inside Vesper only) it hides everything but the picture, lets Vesper's buttons control it, and stops pop-ups and new tabs; it never touches what the video is. It talks only to ShowBox, JustWatch, FebBox and the subtitle sites (SubDL, OpenSubtitles, Wyzie).<br>
+    Chrome may sometimes mention "developer mode extensions" when it starts — that's normal for helpers added this way; keep it on.<br>
+    Safari or Firefox? Use the <a href="download.html">Vesper app</a> instead. On iPhone, see <a href="showbox.html">Send to Vesper</a>.
+  </p>
+</main>
+<script>
+  (function () {
+    var edge = /Edg\//.test(navigator.userAgent), addr = edge ? "edge://extensions" : "chrome://extensions";
+    document.getElementById("addr").textContent = addr;
+    document.getElementById("copy").addEventListener("click", function () {
+      var ok = document.getElementById("copied");
+      function done() { ok.textContent = "Copied — paste it in the address bar"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).then(done, function () { ok.textContent = "Select it and copy"; });
+      else ok.textContent = "Select it and copy";
+    });
+    function paint() {
+      var v = +document.documentElement.getAttribute("data-vesper-ext");
+      if (v >= 2) {
+        document.getElementById("status").classList.add("on");
+        document.getElementById("stxt").textContent = "Added — ShowBox, FebBox in Vesper's player, subtitles and free servers without pop-ups are on";
+        return true;
+      }
+      if (v) { document.getElementById("stxt").textContent = "An older helper is added — update it (steps below) for FebBox in Vesper's player, subtitles and free servers without pop-ups"; return false; }
+    }
+    if (!paint()) document.addEventListener("visibilitychange", function () { if (!document.hidden) location.reload(); });
+  })();
+</script>
+</body>
+</html>
